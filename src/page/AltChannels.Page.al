@@ -168,9 +168,9 @@ page 50706 "Alt. Channels"
 
      actions
     {
-        area(navigation)
+        area(Processing)
         {
-            action("Post Transaction")
+            action("Mark as Posted")
             {
                 Image = PostedCreditMemo;
                 ApplicationArea = All;
@@ -178,10 +178,21 @@ page 50706 "Alt. Channels"
                 var
                 
                 begin
-                    Report.Run(Report::"Gen. Loan Categorization");
+                   Report.Run(Report::"Channel Trans. Post Mgt.");
                 end;
             }
 }
+        area(Promoted)
+        {
+            group(Category_Process)
+            {
+                Caption = 'Process';
+                
+                actionref("Mark as Posted_Promoted"; "Mark as Posted")
+                {
+                }
+            }
+        }
     }
 
 }

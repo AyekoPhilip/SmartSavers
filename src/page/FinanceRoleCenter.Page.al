@@ -2998,6 +2998,7 @@ page 50133 "Finance Role Center"
                 {
                     Caption = 'Generate Unposted Entries';
                     RunObject = page "Temp. Alt. Channels";
+                    Visible=false;
                     ApplicationArea = All;
                 }
 
