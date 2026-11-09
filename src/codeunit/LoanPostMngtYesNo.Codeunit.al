@@ -952,6 +952,7 @@ codeunit 50072 "Loan Post Mngt. (Yes/No)"
 
                                     ChargeAmt := GetSavedTopupChargeAmount(LoanChargePosted,
                                         LoansTopupPosted.Commision, LoansTopupPosted."Settlement Fee", LoansTopupPosted."Ignore Charges");
+                                    ChargeAmt:=LoansTopupPosted.Commision;
                                     LineNumber := LineNumber + 11;
                                     JnlPostMngt.CreateJnl(JTemp, JBatchTemp, LineNumber,
                                     AcctType::Vendor, Loans."No.", LoanChargePosted."Charge Description",
@@ -1372,12 +1373,33 @@ codeunit 50072 "Loan Post Mngt. (Yes/No)"
                                     TransacType::"Ledger Fee Paid", ShortDim1, ShortDim2, GnlTemplate, GnlJBatch,
                                     LoansTopupPosted."Outstanding Fee", LineNumber + 10, 0, RecRef."No.", true,
                                     Enum::"Gen. Journal Account Type"::Customer, PostedLoan."Loan Account", true);
+
+                            // Post the saved commission once from the posted top-up row.
+                            if LoansTopupPosted.Commision <> 0 then begin
+                                LoanChargePosted.Reset();
+                                LoanChargePosted.SetRange("Loan No.", PostedLoan."No.");
+                                LoanChargePosted.SetRange("Product Code", LoansTopupPosted."Product Type");
+                                LoanChargePosted.SetFilter("Charge Type", '%1|%2', LoanChargePosted."Charge Type"::"Top up", LoanChargePosted."Charge Type"::Restructure);
+                                if not LoanChargePosted.FindFirst() then
+                                    Error('No posted top-up charge account exists for loan %1.', PostedLoan."No.");
+                                LoanChargePosted.TestField("Account No.");
+                                LineNumber := LineNumber + 100;
+                                JnPost.PostJournal(GnlTemplate, GnlJBatch, LineNumber,
+                                    Enum::"Gen. Journal Account Type"::Customer, PostedLoan."No.",
+                                    LoanChargePosted."Charge Description" + '- ' + RecRef."No.",
+                                    LoansTopupPosted.Commision, PostedLoan."Loan Account", PDate,
+                                    Enum::"Gen. Journal Account Type"::"G/L Account", LoanChargePosted."Account No.",
+                                    PostedLoan."Account No.", ShortDim1, ShortDim2,
+                                    Enum::"LoanTransactionType"::Loan, PostedLoan."No.", PostedLoan."Group Code", '',
+                                    Enum::"Gen. Journal Document Type"::" ",
+                                    PostedLoan."Currency Code", Enum::"Gen. Journal Document Type"::" ");
+                            end;
+
                             if PostedLoan."Mode of Disbursement" = PostedLoan."Mode of Disbursement"::"Full Disbursement" then begin
                                 LineNumbr[2] := LineNumber;
                                 LoanChargePosted.Reset();
                                 LoanChargePosted.SetRange("Loan No.", PostedLoan."No.");
-                                LoanChargePosted.SetFilter("Charge Type", '%1 | %2 | %3', LoanChargePosted."Charge Type"::"Top up",
-                                LoanChargePosted."Charge Type"::Restructure, LoanChargePosted."Charge Type"::Prorate);
+                                LoanChargePosted.SetRange("Charge Type", LoanChargePosted."Charge Type"::Prorate);
                                 if LoanChargePosted.Find('-') then begin
                                     repeat
 
@@ -1404,7 +1426,7 @@ codeunit 50072 "Loan Post Mngt. (Yes/No)"
                                 LineNumbr[2] := LineNumber;
                                 LoanChargePosted.Reset();
                                 LoanChargePosted.SetRange("Loan No.", PostedLoan."No.");
-                                LoanChargePosted.SetFilter("Charge Type", '%1|%2|%3', LoanChargePosted."Charge Type"::"Top up", LoanChargePosted."Charge Type"::Restructure, LoanChargePosted."Charge Type"::Prorate);
+                                LoanChargePosted.SetRange("Charge Type", LoanChargePosted."Charge Type"::Prorate);
                                 if LoanChargePosted.Find('-') then begin
                                     repeat
 

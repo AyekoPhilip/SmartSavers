@@ -94,6 +94,7 @@ codeunit 50037 "Gen.Jnl.-Post Line"
         AccrualMgt: Codeunit LoanAccrualMgt;
     begin
         RecRef.fnTestFields;
+        PostedLoan := RecRef;
         PassDocumentNo;
         AmountToDisburse := 0;
 
@@ -414,6 +415,54 @@ codeunit 50037 "Gen.Jnl.-Post Line"
                 ChargeAmt[2] := LoansTopupPosted."Total Amount";
                 repeat
 
+                    // Post the refinance commission as part of the posted top-up transaction.
+                    if LoansTopupPosted.Commision <> 0 then begin
+                        LoanProdCharges.Reset();
+                        LoanProdCharges.SetRange("Product Code", LoansTopupPosted."Product Type");
+                        LoanProdCharges.SetRange("Charge Type", LoanProdCharges."Charge Type"::"Top up");
+                        if not LoanProdCharges.FindFirst() then
+                            Error('No top-up charge account is configured for product %1.', LoansTopupPosted."Product Type");
+                        LoanProdCharges.TestField("Charges Account");
+                            Linenum := Linenum + 1000;
+                            GenJournal.Init();
+                            GenJournal."Line No." := Linenum;
+                            GenJournal."Document No." := PostedLoan."No.";
+                            GenJournal."Account Type" := GenJournal."Account Type"::Vendor;
+                            GenJournal.Validate("Account No.", PostedLoan."Disbursement Account No.");
+                            GenJournal."Journal Template Name" := Jtemplate;
+                            GenJournal."Journal Batch Name" := JBatch;
+                            GenJournal."Posting Date" := PostingDate;
+                            GenJournal."External Document No." := PostedLoan."Account No.";
+                            GenJournal.Description := CopyStr(LoanProdCharges."Charge Description", 1, 50);
+                            GenJournal.Validate(Amount, LoansTopupPosted.Commision);
+                            GenJournal.Validate("Bal. Account No.", LoanProdCharges."Charges Account");
+                            GenJournal.Validate("Shortcut Dimension 1 Code", Dim1);
+                            GenJournal.Validate("Shortcut Dimension 2 Code", Dim2);
+                            GenJournal.Insert(true);
+
+                            if LoanProdCharges."Effect Excise Duty" = LoanProdCharges."Effect Excise Duty"::Yes then begin
+                                GeneralSetUp.TestField("Excise Duty (%)");
+                                GeneralSetUp.TestField("Excise Duty G/L");
+                                Linenum := Linenum + 1000;
+                                GenJournal.Init();
+                                GenJournal."Line No." := Linenum;
+                                GenJournal."Document No." := PostedLoan."No.";
+                                GenJournal."Account Type" := GenJournal."Account Type"::Vendor;
+                                GenJournal.Validate("Account No.", PostedLoan."Disbursement Account No.");
+                                GenJournal."Journal Template Name" := Jtemplate;
+                                GenJournal."Journal Batch Name" := JBatch;
+                                GenJournal."Posting Date" := PostingDate;
+                                GenJournal."External Document No." := PostedLoan."Account No.";
+                                GenJournal.Description := CopyStr(TextE0009 + LoanProdCharges."Charge Description", 1, 50);
+                                GenJournal.Validate(Amount, Round((GeneralSetUp."Excise Duty (%)" / 100) * LoansTopupPosted.Commision, 1, '='));
+                                GenJournal.Validate("Bal. Account No.", GeneralSetUp."Excise Duty G/L");
+                                GenJournal.Validate("Shortcut Dimension 1 Code", Dim1);
+                                GenJournal.Validate("Shortcut Dimension 2 Code", Dim2);
+                                if GenJournal.Amount <> 0 then
+                                    GenJournal.Insert(true);
+                            end;
+                    end;
+
                     if RecRef.Get(LoansTopupPosted."Loan Top Up") then begin
                         RecRef.CalcFields("Outstanding Principal", "Outstanding Bill",
                               "Outstanding Interest", "Outstanding Insurance");
@@ -617,90 +666,6 @@ codeunit 50037 "Gen.Jnl.-Post Line"
                             Enum::"Gen. Journal Document Type"::" ",
                             RecRef."Currency Code",
                             Enum::"Gen. Journal Document Type"::" ");
-                        end;
-                        ChargeAmt[1] := 0;
-
-
-                        LoanProdCharges.Reset();
-                        LoanProdCharges.SetRange("Product Code", RecRef."Product Type");
-                        LoanProdCharges.SetRange("Charge Type", LoanProdCharges."Charge Type"::"Top up");
-                        if LoanProdCharges.FindSet() then begin
-                            LoanProdCharges.TestField("Charges Account");
-                            RecRef.CalcFields("Total TopUp");
-
-                            Linenum := Linenum + 1;
-                            GenJournal.Init();
-                            GenJournal."Line No." := Linenum;
-                            GenJournal."Document No." := RecRef."No.";
-                            GenJournal."Account Type" := GenJournal."Account Type"::Vendor;
-                            GenJournal.Validate("Account No.", RecRef."Disbursement Account No.");
-                            GenJournal."Line No." := Linenum;
-                            GenJournal."Journal Template Name" := Jtemplate;
-                            GenJournal."Journal Batch Name" := JBatch;
-                            GenJournal."Posting Date" := PostingDate;
-                            GenJournal.Description := CopyStr(LoanProdCharges."Charge Description", 1, 50);
-                            GenJournal.Validate("Account No.", RecRef."Disbursement Account No.");
-                            GenJournal."External Document No." := RecRef."Account No.";
-                            GenJournal.Validate(Amount, LoansTopupPosted.GetPayableCommission());
-                            if LoanProdCharges."Staggered Charge Code" = '' then begin
-                                if LoanProdCharges."Use Percentage" then begin
-                                    if Round(((LoanChargePosted.Percentage / 100) * ChargeAmt[2]), 1, '=') < LoanChargePosted.Minimum then begin
-                                        GenJournal.Validate(Amount, LoansTopupPosted.GetPayableCommission());
-                                    end else begin
-                                        GenJournal.Validate(Amount, LoansTopupPosted.GetPayableCommission());
-                                    end;
-                                end else begin
-                                    GenJournal.Validate(Amount, LoansTopupPosted.GetPayableCommission());
-                                end;
-                            end else begin
-
-                                TieredChargeLine.Reset();
-                                TieredChargeLine.SetRange(Code, LoanProdCharges."Staggered Charge Code");
-                                if TieredChargeLine.FindSet() then begin
-                                    repeat
-                                        if (ChargeAmt[2] >= TieredChargeLine."Lower Limit") and (ChargeAmt[2] <= TieredChargeLine."Upper Limit") then begin
-                                            if TieredChargeLine."Use Percentage" then
-                                                GenJournal.Validate(Amount, Round(ChargeAmt[2] * (TieredChargeLine.Percentage / 100), 1, '=')) else
-                                                GenJournal.Validate(Amount, LoansTopupPosted.GetPayableCommission());
-                                        end;
-                                    until TieredChargeLine.Next() = 0;
-                                end;
-
-                                GenJournal.Validate("Shortcut Dimension 1 Code", Dim1);
-                                GenJournal.Validate("Shortcut Dimension 2 Code", Dim2);
-                                GenJournal.Validate("Bal. Account No.", LoanProdCharges."Charges Account");
-                                if GenJournal.Amount <> 0 then
-                                    GenJournal.Insert(true);
-                                ChargeAmt[1] := GenJournal.Amount;
-
-                                case LoanProdCharges."Effect Excise Duty" of
-                                    LoanProdCharges."Effect Excise Duty"::Yes:
-                                        begin
-
-                                            Linenum := Linenum + 10;
-                                            GenJournal.Init();
-                                            GenJournal."Line No." := Linenum;
-                                            GenJournal."Document No." := RecRef."No.";
-                                            GenJournal."Account Type" := GenJournal."Account Type"::Vendor;
-                                            GenJournal.Validate("Account No.", RecRef."Disbursement Account No.");
-                                            GenJournal."Line No." := Linenum;
-                                            GenJournal."Journal Template Name" := Jtemplate;
-                                            GenJournal."Journal Batch Name" := JBatch;
-                                            GenJournal."Posting Date" := PostingDate;
-                                            GenJournal."Document No." := RecRef."No.";
-                                            GenJournal."External Document No." := RecRef."Account No.";
-                                            GenJournal.Validate("Account No.", RecRef."Disbursement Account No.");
-                                            GenJournal."External Document No." := RecRef."Account No.";
-                                            GenJournal.Validate(Amount, Round(((GeneralSetUp."Excise Duty (%)" / 100) * ChargeAmt[1]), 1, '='));
-                                            GenJournal.Description := CopyStr(TextE0009 + LoanChargePosted."Charge Description", 1, 50);
-                                            GenJournal.Validate("Bal. Account No.", GeneralSetUp."Excise Duty G/L");
-                                            GenJournal.Validate("Shortcut Dimension 1 Code", Dim1);
-                                            GenJournal.Validate("Shortcut Dimension 2 Code", Dim2);
-                                            if GenJournal.Amount <> 0 then
-                                                GenJournal.Insert(true);
-                                        end;
-                                end;
-                            end;
                         end;
                     end
                 until LoansTopupPosted.Next = 0;
