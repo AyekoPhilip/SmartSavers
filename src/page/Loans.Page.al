@@ -281,6 +281,104 @@ page 51038 "Loans"
                     ApplicationArea = All;
                 }
             }
+            group(SmartCashLifecycle)
+            {
+                Caption = 'Smart Cash Rollover Lifecycle';
+                Visible = IsSmartCashLoan;
+                Editable = false;
+                field(LifecycleStage; LifecycleStage)
+                {
+                    Caption = 'Lifecycle Stage';
+                    ToolTip = 'Specifies where the loan is in the Smart Cash lifecycle: current, rollover due, rolled over, penalty due, defaulted, recovered or cleared.';
+                    StyleExpr = LifecycleStyle;
+                    ApplicationArea = All;
+                }
+                field(ArrearsStartDate; ArrearsStartDate)
+                {
+                    Caption = 'Arrears Start Date';
+                    ToolTip = 'Specifies the date the arrears clock started: the last repayment date, or the disbursement date when nothing has been repaid.';
+                    ApplicationArea = All;
+                }
+                field(DaysInArrears; DaysInArrears)
+                {
+                    Caption = 'Days Since Arrears Start';
+                    ToolTip = 'Specifies the number of days from the arrears start date to today.';
+                    BlankZero = true;
+                    ApplicationArea = All;
+                }
+                field(RolloverDueDate; RolloverDueDate)
+                {
+                    Caption = 'Rollover Due Date';
+                    ToolTip = 'Specifies the date the loan rolls over (30 days after the arrears start date).';
+                    ApplicationArea = All;
+                }
+                field("Rollover Date"; Rec."Rollover Date")
+                {
+                    Caption = 'Rolled Over On';
+                    ToolTip = 'Specifies the date the rollover interest was charged on the loan.';
+                    ApplicationArea = All;
+                }
+                field("Interest Due Date"; Rec."Interest Due Date")
+                {
+                    ToolTip = 'Specifies the date the rollover interest falls due.';
+                    ApplicationArea = All;
+                }
+                field(PenaltyDueDate; PenaltyDueDate)
+                {
+                    Caption = 'Penalty / Default Due Date';
+                    ToolTip = 'Specifies the date the default penalty is applied (60 days after the arrears start date).';
+                    ApplicationArea = All;
+                }
+                field("Penalty Applied Date"; Rec."Penalty Applied Date")
+                {
+                    ToolTip = 'Specifies the date the default penalty was charged.';
+                    ApplicationArea = All;
+                }
+                field("Default Date"; Rec."Default Date")
+                {
+                    ToolTip = 'Specifies the date the loan was marked as defaulted.';
+                    ApplicationArea = All;
+                }
+                field("Outstanding Bill"; Rec."Outstanding Bill")
+                {
+                    Caption = 'Outstanding Penalty';
+                    ToolTip = 'Specifies the penalty charged on the loan that is still unpaid.';
+                    ApplicationArea = All;
+                }
+                field(RecoveryDueDate; RecoveryDueDate)
+                {
+                    Caption = 'Deposit Recovery Due Date';
+                    ToolTip = 'Specifies the date the arrears are recovered from the member''s share deposits (60 days after the penalty was applied).';
+                    ApplicationArea = All;
+                }
+                field(RecoveredFromDeposits; RecoveredFromDeposits)
+                {
+                    Caption = 'Recovered from Deposits';
+                    ToolTip = 'Specifies the total amount recovered from the member''s share deposits for this loan.';
+                    BlankZero = true;
+                    ApplicationArea = All;
+
+                    trigger OnDrillDown()
+                    var
+                        CustLedgerEntry: Record "Cust. Ledger Entry";
+                    begin
+                        SmartCashMgt.FilterDepositRecoveries(Rec, CustLedgerEntry);
+                        Page.Run(0, CustLedgerEntry);
+                    end;
+                }
+                field("Facility Blacklist Until"; Rec."Facility Blacklist Until")
+                {
+                    ToolTip = 'Specifies the date until which the member cannot take a new Smart Cash facility.';
+                    ApplicationArea = All;
+                }
+                field(BlacklistStatus; BlacklistStatus)
+                {
+                    Caption = 'Blacklist Status';
+                    ToolTip = 'Specifies whether the member is currently blacklisted from new Smart Cash facilities.';
+                    StyleExpr = BlacklistStyle;
+                    ApplicationArea = All;
+                }
+            }
             group("Trail Information")
             {
                 Caption = 'Trail Information';
@@ -836,6 +934,8 @@ page 51038 "Loans"
         end;
 
         // Keep the approved top-up figures copied from the application.
+
+        CalcSmartCashLifecycle();
     end;
 
     trigger OnNewRecord(BelowxRec: Boolean)
@@ -868,6 +968,56 @@ page 51038 "Loans"
         ActionPanesItem: Option Agreement,"Loan BuyOff","Salary Details",RepaymentSchedule,Statement,"Loan Appraisal","Loan History","Post Application",File,"Send Approval Request","Cancel Approval Request","Open Request",Approvals;
         ErrorMessageOnRepayAmountTxt: Label 'Repayment Amount cannot be less than minimum repayment of %1';
         ErrorOnPostedEntries: Label 'One or more entries already posted. This document cannot change approval status to Open';
+        SmartCashMgt: Codeunit "Smart Cash Lifecycle Mgt.";
+        IsSmartCashLoan: Boolean;
+        LifecycleStage: Text;
+        LifecycleStyle: Text;
+        BlacklistStatus: Text;
+        BlacklistStyle: Text;
+        ArrearsStartDate: Date;
+        RolloverDueDate: Date;
+        PenaltyDueDate: Date;
+        RecoveryDueDate: Date;
+        DaysInArrears: Integer;
+        RecoveredFromDeposits: Decimal;
+
+    local procedure CalcSmartCashLifecycle()
+    var
+        LifecycleLoan: Record Loans;
+    begin
+        ClearSmartCashLifecycle();
+        IsSmartCashLoan := Rec."Product Type" = SmartCashMgt.SmartCashProductCode();
+        if not IsSmartCashLoan then
+            exit;
+
+        // Work on a copy so the card's own filters are left untouched.
+        LifecycleLoan := Rec;
+        SmartCashMgt.PrepareLifecycleLoan(LifecycleLoan, Today);
+
+        ArrearsStartDate := SmartCashMgt.GetArrearsStartDate(LifecycleLoan);
+        RolloverDueDate := SmartCashMgt.GetRolloverDueDate(LifecycleLoan);
+        PenaltyDueDate := SmartCashMgt.GetPenaltyDueDate(LifecycleLoan);
+        RecoveryDueDate := SmartCashMgt.GetRecoveryDueDate(LifecycleLoan);
+        DaysInArrears := SmartCashMgt.GetDaysInArrears(LifecycleLoan, Today);
+        RecoveredFromDeposits := SmartCashMgt.GetRecoveredFromDeposits(LifecycleLoan);
+        SmartCashMgt.GetLifecycleStage(LifecycleLoan, Today, RecoveredFromDeposits, LifecycleStage, LifecycleStyle);
+        SmartCashMgt.GetBlacklistStatus(LifecycleLoan, Today, BlacklistStatus, BlacklistStyle);
+    end;
+
+    local procedure ClearSmartCashLifecycle()
+    begin
+        IsSmartCashLoan := false;
+        Clear(LifecycleStage);
+        Clear(LifecycleStyle);
+        Clear(BlacklistStatus);
+        Clear(BlacklistStyle);
+        Clear(ArrearsStartDate);
+        Clear(RolloverDueDate);
+        Clear(PenaltyDueDate);
+        Clear(RecoveryDueDate);
+        Clear(DaysInArrears);
+        Clear(RecoveredFromDeposits);
+    end;
 
     local procedure SetControlAppearance()
     var

@@ -333,7 +333,7 @@ table 50390 "Loans"
         }
         field(50046; "Approval Status"; Enum "ApprovalStatus")
         {
-            Editable = false;
+            //Editable = false;
             Caption = 'Approval Status';
             DataClassification = CustomerContent;
 
@@ -1144,6 +1144,33 @@ table 50390 "Loans"
             FieldClass = FlowField;
             CalcFormula = sum("Loan Accrual Entries".Amount where("Loan No" = field("No."), "Posting Date" = field("Date Filter")));
             BlankZero = true;
+        }
+          field(50146; "Last Int. Charge Date"; Date)
+        {
+            CalcFormula = max("Cust. Ledger Entry"."Posting Date" where("Loan No." = field("No."), "Posting Date" = field("Date Filter"),"Transaction Type"=const("Interest Due"),Reversed=const(false)));
+            Editable = false;
+            FieldClass = FlowField;
+            Caption = 'Last Pay Date';
+        }
+        field(50147; "Rollover Date"; Date)
+        {
+            Caption = 'Rollover Date';
+            DataClassification = CustomerContent;
+        }
+        field(50148; "Penalty Applied Date"; Date)
+        {
+            Caption = 'Penalty Applied Date';
+            DataClassification = CustomerContent;
+        }
+        field(50149; "Default Date"; Date)
+        {
+            Caption = 'Default Date';
+            DataClassification = CustomerContent;
+        }
+        field(50150; "Facility Blacklist Until"; Date)
+        {
+            Caption = 'Facility Blacklist Until';
+            DataClassification = CustomerContent;
         }
     }
     keys

@@ -113,4 +113,8 @@ enum 50053 "NotifSourceType"
     {
 
     }
+    value(28; "Loan Rollover Reminder")
+    {
+        Caption = 'Loan Rollover Reminder';
+    }
 }

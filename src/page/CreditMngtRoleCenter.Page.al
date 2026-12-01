@@ -224,6 +224,30 @@ page 51047 "Credit Mngt. Role Center"
                 Image = "Report";
                 RunObject = Report "Deposit Insurance Report";
             }
+            action(DepositMonthlyAnalysis)
+            {
+                ApplicationArea = Basic, Suite;
+                Caption = 'Deposit Monthly Analysis';
+                Image = "Report";
+                ToolTip = 'Shows each member''s deposit debits, credits and running balance for each of 12 months.';
+                RunObject = Report "Deposit Monthly Analysis";
+            }
+            action(LoanMonthlyAnalysis)
+            {
+                ApplicationArea = Basic, Suite;
+                Caption = 'Loan Monthly Analysis';
+                Image = "Report";
+                ToolTip = 'Shows each loan''s interest charged and paid, principal expected and paid, arrears and balances for each of 12 months.';
+                RunObject = Report "Loan Monthly Analysis";
+            }
+            action(LoanGLReconciliation)
+            {
+                ApplicationArea = Basic, Suite;
+                Caption = 'Loan G/L vs Sub-ledger Reconciliation';
+                Image = "Report";
+                ToolTip = 'Compares the loan principal and interest G/L control accounts with the member loan entries for each of 12 months, and lists the transactions that cause any difference.';
+                RunObject = Report "Loan GL Reconciliation";
+            }
             action(DemandLetter)
             {
                 ApplicationArea = Basic, Suite;
@@ -330,6 +354,12 @@ page 51047 "Credit Mngt. Role Center"
                 RunObject = Page "Loans List Posted";
                 ApplicationArea = All;
                 RunPageView = where("Outstanding Balance" = filter(<> 0));
+            }
+            action(SmartCashLoansEmbedded)
+            {
+                Caption = 'Smart Cash Loans';
+                RunObject = Page "Smart Cash Loan List";
+                ApplicationArea = All;
             }
             action(ClosedAccounts)
             {
@@ -660,6 +690,34 @@ page 51047 "Credit Mngt. Role Center"
                     RunObject = Page "Recovery List";
                     Caption = 'Defaulter Recovery';
                     RunPageView = where("Approval Status" = filter(Approved));
+                    ApplicationArea = All;
+                }
+                action(SmartCashLoans)
+                {
+                    RunObject = Page "Smart Cash Loan List";
+                    Caption = 'Smart Cash Loans';
+                    ToolTip = 'Shows posted Smart Cash loans with their rollover, default, recovery and blacklist status.';
+                    ApplicationArea = All;
+                }
+                action(SmartCashLifecycleSetup)
+                {
+                    RunObject = Page "Smart Cash Lifecycle Setup";
+                    Caption = 'Smart Cash Lifecycle Setup';
+                    ToolTip = 'Sets up the daily job queue run and the catch-up for the Smart Cash lifecycle and reminders.';
+                    ApplicationArea = All;
+                }
+                action(SmartCashDefaultLifecycle)
+                {
+                    RunObject = Report "Loan Default Lifecycle";
+                    Caption = 'Smart Cash Default Lifecycle';
+                    ToolTip = 'Applies the 30-day rollover interest, the 60-day default penalty and blacklist, and recovers defaulted Smart Cash loans from deposits.';
+                    ApplicationArea = All;
+                }
+                action(SmartCashRolloverReminder)
+                {
+                    RunObject = Report "Smart Cash Rollover Reminder";
+                    Caption = 'Smart Cash Rollover Reminder';
+                    ToolTip = 'Sends an SMS to members whose Smart Cash loan rolls over in 1 to 3 days.';
                     ApplicationArea = All;
                 }
 
