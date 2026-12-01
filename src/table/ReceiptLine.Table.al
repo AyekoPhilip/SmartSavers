@@ -317,13 +317,10 @@ table 50314 "Receipt Line"
 
                             case "Transaction Type" of
                                 "Transaction Type"::Repayment:
+                                    // No cap: a repayment may exceed what the loan owes. On posting the loan is
+                                    // cleared and the excess goes to the member's deposit account
+                                    // (Banking Procedure Mngt. PerformPostReceipt / PostReceiptExcessToDeposit).
                                     begin
-
-                                        if Amount > Loans."Outstanding Balance" then begin
-                                            Amount := Loans."Outstanding Balance"
-                                        end else begin
-                                            Amount := Amount;
-                                        end;
                                     end;
                                 "Transaction Type"::"Interest Paid":
                                     begin
