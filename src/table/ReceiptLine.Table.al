@@ -865,11 +865,12 @@ table 50314 "Receipt Line"
                     "Performance Indicator" := LoanCategory."Performance Indicator";
                 end;
                 if Loans.Get("Loan No.") then begin
+                    ReceiptHeader.Get(No);
                     Loans.CalcFields("Outstanding Balance", "Outstanding Interest", "Outstanding Insurance");
                     "Outstanding Insurance" := Loans."Outstanding Insurance";
                     "Interest Balance" := Loans."Outstanding Interest";
                     Balance := Loans."Outstanding Balance";
-                    "Accrued Intrest":=AccrualMgt.CalculateAccruedInterestAtDate("Loan No.",Today);
+                    "Accrued Intrest":=AccrualMgt.CalculateAccruedInterestAtDate("Loan No.",ReceiptHeader.Date);
                 end;
 
             end;
@@ -1137,6 +1138,8 @@ table 50314 "Receipt Line"
         LoanAcc: Record "Credit Account";
         Getsetup: Record "General Set-Up";
         LoanCategory: Record "Loans Categorization";
+        ReceiptHeader: Record "Receipts Header";
+
 
     local procedure SetCurrencyCode(AccType2: Option "G/L Account",Customer,Vendor,"Bank Account"; AccNo2: Code[20]): Boolean
     begin

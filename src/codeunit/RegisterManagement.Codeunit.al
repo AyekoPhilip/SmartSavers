@@ -2452,7 +2452,8 @@ codeunit 50030 "Register Management"
 
     end;
 
-    procedure getMemberAccount(MemberNo: Code[100]; DocNo: Code[50]; AppType: Option " ",All,Specific,Banking; AcClosureType: Enum AccClosureType; AccNo: Code[100];
+    procedure GetAccountLiabilities(MemberNo: Code[100]; DocNo: Code[50]; 
+    AppType: Option " ",All,Specific,Banking; AcClosureType: Enum AccClosureType; AccNo: Code[100];
                                                                                                                                   Doctype: Option " ","Membership Closure","Account Closure";
                                                                                                                                   AccountBal: Decimal;
                                                                                                                                   TransferType: Integer; AccDim: Enum AccountDimension)
@@ -2554,10 +2555,11 @@ codeunit 50030 "Register Management"
                                                     CreditAc."Balance (LCY)",
                                                     0, 0, 0, CreditAc."Balance (LCY)", '', CreditAc."Account Category", Enum::ProductClass::Account);
                                                 until CreditAc.Next() = 0;
-
                                             end;
+
                                             LoanAc.Reset();
                                             LoanAc.SetRange("Account No.", MemberNo);
+                                            LoanAc.SetFilter("Product Type", '<>%1', 'DIVADV');
                                             LoanAc.SetFilter("Outstanding Balance", '>0');
                                             if LoanAc.Find('-') then begin
                                                 repeat
@@ -2617,10 +2619,12 @@ codeunit 50030 "Register Management"
 
                                                 until CreditAc.Next() = 0;
                                             end;
+
                                             LoanAc.Reset();
                                             LoanAc.SetRange("Account No.", MemberNo);
+                                            LoanAc.SetFilter("Product Type", '<>%1', 'DIVADV');
                                             LoanAc.SetFilter("Outstanding Balance", '>0');
-                                            if LoanAc.Find('-') then begin
+                                            if LoanAc.FindSet() then begin
                                                 repeat
                                                     LoanAc.CalcFields("Outstanding Balance", "Outstanding Interest", "Outstanding Principal");
                                                     AccruedInt := 0;

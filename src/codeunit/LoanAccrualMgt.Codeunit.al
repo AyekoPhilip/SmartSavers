@@ -54,6 +54,7 @@ codeunit 50076 LoanAccrualMgt
     begin
         AccruedInterest := 0;
         if Loans.Get(LoanNo) then begin
+            Loans.CalcFields("Last Int. Charge Date");
             Loans.CalcFields("Outstanding Principal");
             DetCustLedger.Reset();
             DetCustLedger.SetRange("Loan No.", LoanNo);
@@ -62,22 +63,25 @@ codeunit 50076 LoanAccrualMgt
             DetCustLedger.SetRange(Reversed, false);
             if DetCustLedger.FindSet() then
                 exit(0); //No Accrued Interest
-            DetCustLedger.Reset();
-            DetCustLedger.SetRange("Loan No.", LoanNo);
-            DetCustLedger.SetRange("Transaction Type", DetCustLedger."Transaction Type"::"Interest Due");
-            DetCustLedger.SetFilter("Posting Date", '<%1', AsAtDate);
-            DetCustLedger.SetRange(Reversed, false);
-            if DetCustLedger.FindLast() then
-                LastInterestChargedDate := DetCustLedger."Posting Date"; //Last Interest Charged Date
-            if LastInterestChargedDate <> 0D then
-                Days := LastInterestChargedDate - AsAtDate
-            else
-                Days := Loans."Disbursement Date" - AsAtDate;
+            // DetCustLedger.Reset();
+            // DetCustLedger.SetRange("Loan No.", LoanNo);
+            // DetCustLedger.SetRange("Transaction Type", DetCustLedger."Transaction Type"::"Interest Due");
+            // DetCustLedger.SetFilter("Posting Date", '<%1', AsAtDate);
+            // DetCustLedger.SetRange(Reversed, false);
+            // if DetCustLedger.FindLast() then
+            //     LastInterestChargedDate := DetCustLedger."Posting Date"; //Last Interest Charged Date
+            // if LastInterestChargedDate <> 0D then
+            //     Days := LastInterestChargedDate - AsAtDate
+            // else
+            //     Days := Loans."Disbursement Date" - AsAtDate;
+            if Loans."Last Int. Charge Date" = 0D then
+                Loans."Last Int. Charge Date" := Loans."Disbursement Date";
+            Days := Loans."Last Int. Charge Date" - AsAtDate;
             Days := -1 * Days;
             if Days < 0 then
                 exit(0);
             Amount := 0;
-            Amount := Loans."Outstanding Principal" * Loans."Interest Rate" * 0.01;
+            Amount := Loans."Outstanding Principal" * (Loans."Interest Rate" * 0.01);
             Amount := Amount / 365;
             AccruedInterest := Amount * Days;
         end;

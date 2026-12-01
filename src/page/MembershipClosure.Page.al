@@ -62,7 +62,6 @@ page 50896 "Membership Closure"
                     trigger OnValidate()
                     begin
                         ProductFacEditable := false;
-
                         case Rec."Close Account" of
                             Rec."Close Account"::All:
                                 begin
@@ -161,7 +160,6 @@ page 50896 "Membership Closure"
                 field("Include Charges"; Rec."Include Charges")
                 {
                     ApplicationArea = All;
-                    Editable = false;
                     Importance = Additional;
                     Style = StandardAccent;
                     StyleExpr = true;

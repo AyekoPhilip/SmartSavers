@@ -5,23 +5,22 @@ page 50030 "ATM Transactions"
     PageType = List;
     SourceTable = "ATM Transaction";
     UsageCategory = Lists;
-    DeleteAllowed=false;
-    ModifyAllowed=false;
-    InsertAllowed=false;
-    Editable=false;
-    
+    DeleteAllowed = false;
+    ModifyAllowed = false;
+    InsertAllowed = false;
+    Editable = false;
+
     layout
     {
         area(content)
         {
             repeater(General)
             {
-                 field("Unit ID"; Rec."Unit ID")
+                field("Unit ID"; Rec."Unit ID")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Specifies the value of the Unit ID field.';
                 }
-               
                 field("Account No"; Rec."Account No")
                 {
                     ApplicationArea = All;
@@ -182,11 +181,59 @@ page 50030 "ATM Transactions"
                     ApplicationArea = All;
                     ToolTip = 'Specifies the value of the Transaction Type Charges field.';
                 }
-               
             }
         }
     }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkAsPosted)
+            {
+                ApplicationArea = All;
+                Caption = 'Mark as Posted';
+                Image = Post;
+                ToolTip = 'Marks the selected ATM transactions as posted.';
+
+                trigger OnAction()
+                var
+                    ATMTransaction: Record "ATM Transaction";
+                    NoOfTransactions: Integer;
+                begin
+                    // Works on every selected line, skipping those already posted
+                    CurrPage.SetSelectionFilter(ATMTransaction);
+                    ATMTransaction.SetRange(Posted, false);
+
+                    NoOfTransactions := ATMTransaction.Count();
+                    if NoOfTransactions = 0 then begin
+                        Message(NothingToMarkMsg);
+                        exit;
+                    end;
+
+                    if not Confirm(MarkPostedQst, false, NoOfTransactions) then
+                        exit;
+
+                    ATMTransaction.ModifyAll(Posted, true);
+
+                    // Optional: uncomment to stamp who/when (check the field types first)
+                    // ATMTransaction.SetRange(Posted);
+                    // ATMTransaction.ModifyAll("Posted By", UserId());
+                    // ATMTransaction.ModifyAll("Posting Date", Today());
+
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+        area(Promoted)
+        {
+            actionref(MarkAsPosted_Promoted; MarkAsPosted)
+            {
+            }
+        }
+    }
+
+    var
+        MarkPostedQst: Label 'Do you want to mark %1 selected transaction(s) as posted?', Comment = '%1 = number of transactions';
+        NothingToMarkMsg: Label 'The selected transaction(s) are already marked as posted.';
 }
-
-
-

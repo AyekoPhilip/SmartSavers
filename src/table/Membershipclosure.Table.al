@@ -37,7 +37,6 @@
             begin
                 GenSetup.Get();
                 GenSetup.TestField("A/c Notice Charges Options");
-
                 if Members.Get("Member No.") then begin
                     "Member Name" := Members.Name;
                     "ID No." := Members."ID No.";
@@ -58,12 +57,11 @@
                                             AccCredit.CalcFields("Balance (LCY)");
                                             "Member Savings" := AccCredit."Balance (LCY)";
                                             "Product Factory" := AccCredit."Product Type";
-
                                             TransacType.Reset();
                                             TransacType.SetRange(Type, TransacType.Type::Closure);
                                             if TransacType.FindFirst() then
-                                                "Transaction Type" := TransacType.Code;
-                                            "Other Charges" := RegMngt.getTransactionalCharges("Transaction Type", '', "Member Savings");
+                                            "Transaction Type" := TransacType.Code;
+                                           "Other Charges" := RegMngt.getTransactionalCharges("Transaction Type", '', "Member Savings");
                                         end;
                                     end;
                                 "Account Dimension"::Banking:
@@ -82,14 +80,14 @@
                                                         TransacType.SetRange(Type, TransacType.Type::Closure);
                                                         if TransacType.FindFirst() then
                                                             "Transaction Type" := TransacType.Code;
-                                                        "Other Charges" := RegMngt.getTransactionalCharges("Transaction Type", '', "Member Savings");
+                                                            "Other Charges" := RegMngt.getTransactionalCharges("Transaction Type", '', "Member Savings");
 
                                                     end else begin
                                                     TransacType.Reset();
                                                     TransacType.SetRange(Type, TransacType.Type::"Member Withdrawal");
                                                     if TransacType.FindFirst() then
                                                         "Transaction Type" := TransacType.Code;
-                                                    "Other Charges" := RegMngt.getTransactionalCharges("Transaction Type", '', "Member Savings");
+                                                        "Other Charges" := RegMngt.getTransactionalCharges("Transaction Type", '', "Member Savings");
                                                 end;
                                             end;
                                         end;
@@ -149,9 +147,9 @@
                                             TransacType.Reset();
                                             TransacType.SetRange(Type, TransacType.Type::"Member Withdrawal");
                                             if TransacType.FindFirst() then
-                                                "Transaction Type" := TransacType.Code;
-                                            "Include Charges" := true;
-                                            "Other Charges" := RegMngt.getTransactionalCharges("Transaction Type", '', "Member Savings");
+                                            "Transaction Type" := TransacType.Code;
+                                                "Include Charges" := true;
+                                                "Other Charges" := RegMngt.getTransactionalCharges("Transaction Type", '', "Member Savings");
 
                                             if "Closure Type" = "Closure Type"::"Withdrawal - Normal" then begin
                                                 case GenSetup."A/c Notice Charges Options" of
@@ -191,7 +189,6 @@
                                                 if RegMgt.GetOperationAccBalanceTxt(AccCredit."Account Category", AccCredit."Member No.", 4) < (RegMngt.getCustLoanBalance(0, AccCredit."Member No.", 0) + ("Other Charges" + "Early Exit Charges")) then
                                                     Error(Txt0001);
                                             Validate("Close Account");
-
                                         end;
                                     end;
                             end;
@@ -461,7 +458,7 @@
                                         Regmnt.CreateClosureLine(Rec."No.", "Paying Account No.", GlAcc.Name, 'INS', AccCredit."Member No.",
                                         "Sum Insured", 0, 0, 0, "Sum Insured", '', ProdtCategory::Insurance, Enum::ProductClass::" ");
                                 end;
-                                Regmnt.getMemberAccount(Rec."Member No.", Rec."No.", Rec."Close Account",
+                                Regmnt.GetAccountLiabilities(Rec."Member No.", Rec."No.", Rec."Close Account",
                                 Rec."Closure Type", Rec."Account No.", Rec."Document Type", Rec."Member Savings", 0, "Account Dimension");
                                 "Deposit Refundable" := "Member Savings" - ("Other Charges" + "Early Exit Charges" + "Total Loan");
                             end;
@@ -545,13 +542,13 @@
                 if "Notice No." <> '' then begin
 
                     Gensetup.Get();
-                    PendWithdrawal.Reset;
+                    /* PendWithdrawal.Reset;
                     PendWithdrawal.SetRange("Notice No.", "Notice No.");
                     PendWithdrawal.SetFilter("Approval Status", '<>%1', PendWithdrawal."Approval Status"::Posted);
                     if PendWithdrawal.Find('-') then begin
                         Error(ErrorOnExistApplicTxt, PendWithdrawal."Notice No.",
                         PendWithdrawal."No.", PendWithdrawal."Member Name");
-                    end;
+                    end; */
 
                     Notices.Reset;
                     Notices.SetRange("No.", "Notice No.");
@@ -585,7 +582,7 @@
         }
         field(50033; "Include Charges"; Boolean)
         {
-            Editable = false;
+
             Caption = 'Include Charges';
             DataClassification = CustomerContent;
         }
@@ -1247,7 +1244,7 @@
                     if "Pay Mode" = "Pay Mode"::EFT then
                         TestField("EFT Options");
                     if "Include Charges" then
-                        TestField("Transaction Type");
+                       TestField("Transaction Type");
                     Rec.TestField("Document Type");
                     Rec.TestField("Closure Type");
                     Rec.TestField("Close Account");

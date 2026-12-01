@@ -90,6 +90,8 @@ codeunit 50073 "Post Transac. Charge Mngt."
         LoanChargePosted: Record "Loan Charge Posted";
         ChargeAmt: array[9] of Decimal;
         ChargeLine: Integer;
+        NetAmount: Decimal;
+        NetAmountCalculated: Boolean;
 
     begin
         GenSetup.Get();
@@ -105,40 +107,20 @@ codeunit 50073 "Post Transac. Charge Mngt."
             repeat
                 LoanChargePosted.TestField("Account No.");
 
-                case LoanChargePosted."Charge Method" of
-                    LoanChargePosted."Charge Method"::"Flat Amount":
-                        begin
-                            LoanChargePosted.TestField("Charge Amount");
-                            ChargeAmt[1] := LoanChargePosted."Charge Amount";
-
+                if LoanChargePosted."Charging Option" = LoanChargePosted."Charging Option"::"On Net Amount" then begin
+                    // Net-based charges (e.g. processing fee bands) must match the appraisal,
+                    // which tiers on take-home after refinance and the other charges, not on the approved amount.
+                    if LoanChargePosted."Amount to Post" <> 0 then
+                        ChargeAmt[1] := Abs(LoanChargePosted."Amount to Post")
+                    else begin
+                        if not NetAmountCalculated then begin
+                            NetAmount := GetLoanNetAmountForCharges(LoanChargePosted, RecRefNo, AmountToDisburse);
+                            NetAmountCalculated := true;
                         end;
-                    LoanChargePosted."Charge Method"::"% of Amount":
-                        begin
-                            LoanChargePosted.TestField(Percentage);
-                            ChargeAmt[1] := Round((AmountToDisburse * (LoanChargePosted.Percentage / 100)), 0.5, '=');
-
-                        end;
-                    LoanChargePosted."Charge Method"::Staggered:
-                        begin
-                            LoanChargePosted.TestField("Staggered Charge Code");
-
-                            TariffDetails.Reset;
-                            TariffDetails.SetRange(TariffDetails.Code, LoanChargePosted."Staggered Charge Code");
-                            if TariffDetails.Find('-') then begin
-                                repeat
-
-                                    if (AmountToDisburse >= TariffDetails."Lower Limit") and (AmountToDisburse <= TariffDetails."Upper Limit") then begin
-                                        if TariffDetails."Use Percentage" = true then begin
-                                            ChargeAmt[1] := Round((AmountToDisburse * TariffDetails.Percentage * 0.01), 0.5, '=');
-                                        end else begin
-                                            ChargeAmt[1] := TariffDetails."Charge Amount";
-                                        end;
-                                    end;
-                                until TariffDetails.Next = 0;
-                            end;
-
-                        end;
-                end;
+                        ChargeAmt[1] := CalcLoanChargeOnBase(LoanChargePosted, NetAmount);
+                    end;
+                end else
+                    ChargeAmt[1] := CalcLoanChargeOnBase(LoanChargePosted, AmountToDisburse);
 
                 LineNo := LineNo + 100;
                 JnlPostMngt.CreateJnl(JTemp, JBatch, LineNo,
@@ -166,6 +148,73 @@ codeunit 50073 "Post Transac. Charge Mngt."
             until LoanChargePosted.Next() = 0;
             exit(ChargeLine)
         end;
+    end;
+
+    local procedure CalcLoanChargeOnBase(LoanChargePosted: Record "Loan Charge Posted"; ChargeBase: Decimal): Decimal
+    var
+        Tier: Record "Tiered Charges Line";
+        Amt: Decimal;
+    begin
+        case LoanChargePosted."Charge Method" of
+            LoanChargePosted."Charge Method"::"Flat Amount":
+                begin
+                    LoanChargePosted.TestField("Charge Amount");
+                    Amt := LoanChargePosted."Charge Amount";
+                end;
+            LoanChargePosted."Charge Method"::"% of Amount":
+                begin
+                    LoanChargePosted.TestField(Percentage);
+                    Amt := Round((ChargeBase * (LoanChargePosted.Percentage / 100)), 0.5, '=');
+                end;
+            LoanChargePosted."Charge Method"::Staggered:
+                begin
+                    LoanChargePosted.TestField("Staggered Charge Code");
+                    Tier.Reset;
+                    Tier.SetRange(Code, LoanChargePosted."Staggered Charge Code");
+                    if Tier.Find('-') then
+                        repeat
+                            if (ChargeBase >= Tier."Lower Limit") and (ChargeBase <= Tier."Upper Limit") then begin
+                                if Tier."Use Percentage" then
+                                    Amt := Round((ChargeBase * Tier.Percentage * 0.01), 0.5, '=')
+                                else
+                                    Amt := Tier."Charge Amount";
+                            end;
+                        until Tier.Next = 0;
+                end;
+        end;
+        exit(Amt);
+    end;
+
+    local procedure GetLoanNetAmountForCharges(var LoanChargeFilter: Record "Loan Charge Posted"; RecRefNo: Code[100]; ApprovedAmount: Decimal): Decimal
+    var
+        Loan: Record Loans;
+        OtherCharge: Record "Loan Charge Posted";
+        Deductions: Decimal;
+        Amt: Decimal;
+        NetAmount: Decimal;
+    begin
+        // Fallback for loans without an appraised "Amount to Post": mirror the appraisal net,
+        // i.e. approved amount less deposit purchase, refinanced loans and the non-net charges (+ excise).
+        Loan.SetRange("No.", RecRefNo);
+        if Loan.FindFirst() then begin
+            Loan.CalcFields("Total TopUp");
+            Deductions := Loan."Deposit Purchase" + Loan."Total TopUp";
+        end;
+
+        OtherCharge.CopyFilters(LoanChargeFilter);
+        OtherCharge.SetFilter("Charging Option", '<>%1', OtherCharge."Charging Option"::"On Net Amount");
+        if OtherCharge.FindSet() then
+            repeat
+                Amt := CalcLoanChargeOnBase(OtherCharge, ApprovedAmount);
+                Deductions += Amt;
+                if OtherCharge."Effect Excise Duty" = OtherCharge."Effect Excise Duty"::Yes then
+                    Deductions += Round((Amt * (GenSetup."Excise Duty (%)" / 100)), 0.5, '=');
+            until OtherCharge.Next() = 0;
+
+        NetAmount := ApprovedAmount - Deductions;
+        if NetAmount < 0 then
+            NetAmount := 0;
+        exit(NetAmount);
     end;
 
     procedure PostDefinedCharge(RecRefNo: Code[100]; ChargeType: Enum ChargeType; AmountToDisburse: Decimal; AccountNo: Code[100]; Dim1: Code[10]; Dim2: Code[10]; JTemp: Code[10]; JBatch: Code[10]; DocNo: code[20]; TransactionDate: Date; GenJLine: Integer; ExtDocNo: code[20]; SettFee: Decimal; DebitAcType: Enum "Gen. Journal Account Type"; LoanTransType: Enum "LoanTransactionType"; LoanNo: Code[100]): Integer

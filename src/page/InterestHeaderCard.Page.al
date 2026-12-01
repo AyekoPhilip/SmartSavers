@@ -368,8 +368,8 @@ page 50915 "Interest Header Card"
         Temp.TestField("Max. No. [Open Documents]");
         RecRef.SetRange("Cashier ID", UserId);
         RecRef.SetRange("Approval Status", RecRef."Approval Status"::Open);
-        if RecRef.Count > 2 then begin
-            Error(ErrorOnMaxNoTransactions);
+        if RecRef.Count > 100 then begin
+          //  Error(ErrorOnMaxNoTransactions);
         end;
     end;
 

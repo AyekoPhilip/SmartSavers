@@ -200,8 +200,8 @@ report 50323 "Membership Closure Report"
                 CompanyInformation."Country/Region Code";
                 CompanyTelephone := 'Tel: ' + CompanyInformation."Phone No." + ' -Office Tel: ' +
                 CompanyInformation."Phone No. 2";
-                CommunicationOnline := 'E-mail: ' + CompanyInformation."E-Mail";// + '- Website: ' +CompanyInformation."Home Page";
-
+                CommunicationOnline := 'E-mail: ' + CompanyInformation."E-Mail";
+                // + '- Website: ' +CompanyInformation."Home Page";
                 SavingsAccountName := '';
                 BalanceBF := 0;
                 if StartDate = 0D then StartDate := 20200101D;

@@ -306,6 +306,27 @@ page 50808 "Savings Account List"
                         REPORT.Run(Report::CreateAccLien, true, false, SavingsAccounts);
                 end;
             }
+            action("Activate Account")
+            {
+                Caption = 'Activate Account';
+                Image = Approve;
+                ApplicationArea = All;
+                ToolTip = 'Change the status of the selected account from New to Active.';
+
+                trigger OnAction()
+                var
+                    ActivateQst: Label 'Do you want to change the status of account %1 (%2) from New to Active?';
+                    ActivatedMsg: Label 'Account %1 is now Active.';
+                begin
+                    Rec.TestField(Status, Rec.Status::New);
+                    if not Confirm(ActivateQst, false, Rec."No.", Rec.Name) then
+                        exit;
+                    Rec.Validate(Status, Rec.Status::Active);
+                    Rec.Modify(true);
+                    CurrPage.Update(false);
+                    Message(ActivatedMsg, Rec."No.");
+                end;
+            }
             action("Make Changes")
             {
                 Image = ManualExchangeRate;
@@ -440,6 +461,9 @@ page 50808 "Savings Account List"
                 actionref("Process Lien_Promoted"; "Process Lien")
                 {
                 }
+                actionref("Activate Account_Promoted"; "Activate Account")
+                {
+                }
                 actionref("Make Changes_Promoted"; "Make Changes")
                 {
                 }
@@ -552,7 +576,3 @@ page 50808 "Savings Account List"
         exit(PassInt);
     end;
 }
-
-
-
-

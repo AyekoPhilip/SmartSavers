@@ -70,6 +70,13 @@ codeunit 90004 "Rcv09 Alt. Channel Loan Mgt."
             Until Loanmgt.Next() = 0;
         end;
 
+        // Defaulted facility: blocked for this product until the blacklist period ends.
+        if SmartCashMgt.IsFacilityBlacklisted(MemberNo, ProductID, Today, BlacklistedLoan) then begin
+            LoanNo := StrSubstNo(Text0021, Format(BlacklistedLoan."Facility Blacklist Until", 0, '<Day,2>/<Month,2>/<Year4>'));
+            Logfailedattempt('', MemberNo, PhoneNo, AmtToPost, ProductID, CopyStr(LoanNo, 1, 150), LStatus::Failed, CopyStr(LoanNo, 1, 150), DocNo);
+            exit(LoanNo);
+        end;
+
         custmgt.Reset();
         custmgt.SetRange("No.", MemberNo);
         if not custmgt.FindFirst() then begin
@@ -447,4 +454,7 @@ codeunit 90004 "Rcv09 Alt. Channel Loan Mgt."
         Text0018: Label '18|Loan Product type does not exist';
         Text0019: Label '19|Member Loan Limit is zero and therefore does not qualifies for loan application.';
         Text0020: Label '10|Loan application not found. Try again';
+        Text0021: Label '21|You defaulted on this loan product and cannot apply again until %1.', Comment = '%1 = blacklist end date';
+        SmartCashMgt: Codeunit "Smart Cash Lifecycle Mgt.";
+        BlacklistedLoan: Record Loans;
 }

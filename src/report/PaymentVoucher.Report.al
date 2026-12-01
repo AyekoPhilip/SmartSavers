@@ -448,6 +448,7 @@ report 50001 "Payment Voucher"
                 Payments.CalcFields("Total Amount");
                 CheckReport.InitTextVariable();
                 CheckReport.FormatNoText(NumberText, "Total Amount", CurrencyCodeText);
+                getVendorDetails();
             end;
         }
     }

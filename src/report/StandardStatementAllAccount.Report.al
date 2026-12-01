@@ -117,6 +117,15 @@ report 50357 "Standard Statement-All Account"
 
                 trigger OnAfterGetRecord()
                 begin
+                    // Only show accounts whose balance as at End Date is greater than zero
+                    if not ShowClosedAccount then begin
+                        Account2 := "Account Banking";
+                        Account2.SetRange("Date Filter", 0D, EndDate);
+                        Account2.CalcFields("Balance (LCY)");
+                        if Account2."Balance (LCY)" <= 0 then
+                            CurrReport.Skip();
+                    end;
+
                     if (StartDate <> 0D) and (EndDate <> 0D) then begin
                         BankingBalBF := 0;
                         Account2 := "Account Banking";
@@ -195,6 +204,15 @@ report 50357 "Standard Statement-All Account"
 
                 trigger OnAfterGetRecord()
                 begin
+                    // Only show accounts whose balance as at End Date is greater than zero
+                    if not ShowClosedAccount then begin
+                        Account3 := "Account Credit";
+                        Account3.SetRange("Date Filter", 0D, EndDate);
+                        Account3.CalcFields("Balance (LCY)");
+                        if Account3."Balance (LCY)" <= 0 then
+                            CurrReport.Skip();
+                    end;
+
                     if (StartDate <> 0D) and (EndDate <> 0D) then begin
                         CredAccBalBF := 0;
                         Account3 := "Account Credit";
@@ -267,12 +285,21 @@ report 50357 "Standard Statement-All Account"
 
                 trigger OnAfterGetRecord()
                 begin
+                    // Only show accounts whose balance as at End Date is greater than zero
+                    if not ShowClosedAccount then begin
+                        RepayAccount2 := "Repayment Account";
+                        RepayAccount2.SetRange("Date Filter", 0D, EndDate);
+                        RepayAccount2.CalcFields("Balance (LCY)");
+                        if RepayAccount2."Balance (LCY)" <= 0 then
+                            CurrReport.Skip();
+                    end;
+
                     if (StartDate <> 0D) and (EndDate <> 0D) then begin
                         RepayBalanceBF := 0;
                         RepayAccount2 := "Repayment Account";
                         RepayAccount2.SetRange("Date Filter", 0D, StartDate - 1);
                         RepayAccount2.CalcFields("Balance (LCY)");
-                        BankingBalBF := RepayAccount2."Balance (LCY)";
+                        RepayBalanceBF := RepayAccount2."Balance (LCY)";
                         SetRange("Date Filter", StartDate, EndDate);
                         RepayRunningBal := RepayBalanceBF
                     end else begin
@@ -367,8 +394,13 @@ report 50357 "Standard Statement-All Account"
                         LoanRunBalance := 0;
                     end;
 
+                    // Only show loans whose outstanding balance as at End Date is greater than zero
                     if not ShowClosedAccount then begin
-                        if "Outstanding Balance" = 0 then CurrReport.Skip();
+                        Account4 := "Loans Categorization";
+                        Account4.SetRange("Date Filter", 0D, EndDate);
+                        Account4.CalcFields("Outstanding Balance");
+                        if Account4."Outstanding Balance" <= 0 then
+                            CurrReport.Skip();
                     end;
                 end;
 
@@ -635,8 +667,4 @@ report 50357 "Standard Statement-All Account"
             AccountType := AccountType::"All Accounts";
     end;
 }
-
-
-
-
-
+// end;
