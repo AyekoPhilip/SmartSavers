@@ -4816,9 +4816,11 @@ codeunit 50040 "Banking Procedure Mngt."
 
                             if RunBal > 0 then begin
 
-                                if LPrincipal > Loans."Outstanding Principal" then
-                                    LRepayment := LPrincipal else
-                                    LRepayment := Loans."Outstanding Principal";
+                                // Never pay more principal than is owed; anything left over goes to deposits below.
+                                if RunBal > Loans."Outstanding Principal" then
+                                    LRepayment := Loans."Outstanding Principal"
+                                else
+                                    LRepayment := RunBal;
 
                                 GenJnlLine.LockTable();
                                 LineNo := LineNo + 1000;
@@ -4846,7 +4848,16 @@ codeunit 50040 "Banking Procedure Mngt."
                                 GenJnlLine.Validate("Shortcut Dimension 2 Code", Dim2);
                                 if GenJnlLine.Amount <> 0 then
                                     GenJnlLine.Insert(true);
+                                RunBal := RunBal - Abs(GenJnlLine.Amount);
                             end;
+                        end;
+
+                        // Overpayment: whatever is left after fees, insurance, interest and principal
+                        // goes to the member's deposit account instead of putting the loan in credit.
+                        if RunBal > 0 then begin
+                            LineNo := LineNo + 1000;
+                            PostReceiptExcessToDeposit(ReceiptLine, RecRef, RunBal, LineNo, JTemplate, JBatch, Dim1, Dim2);
+                            RunBal := 0;
                         end;
                     end;
                 end;
@@ -4910,6 +4921,201 @@ codeunit 50040 "Banking Procedure Mngt."
     begin
 
     end;
+
+    #region Receipt overpayment to deposits
+
+    /// <summary>
+    /// The member's active Shares Deposit account, which receives any overpayment on a receipt.
+    /// </summary>
+    procedure FindMemberDepositAccount(MemberNo: Code[20]; var DepositAccount: Record "Account Credit"): Boolean
+    begin
+        if MemberNo = '' then
+            exit(false);
+        DepositAccount.Reset();
+        DepositAccount.SetRange("Member No.", MemberNo);
+        DepositAccount.SetRange("Account Category", DepositAccount."Account Category"::"Shares Deposit");
+        DepositAccount.SetRange(Status, DepositAccount.Status::Active);
+        exit(DepositAccount.FindFirst());
+    end;
+
+    /// <summary>
+    /// What a loan repayment line pays beyond the settlement fee, insurance, interest and principal owed.
+    /// Follows the same order and caps as PerformPostReceipt.
+    /// </summary>
+    procedure CalcLoanLineExcess(ReceiptLine: Record "Receipt Line"): Decimal
+    var
+        Loan: Record Loans;
+        RunBal: Decimal;
+        InterestOwed: Decimal;
+    begin
+        if ReceiptLine."Transaction Type" <> ReceiptLine."Transaction Type"::Repayment then
+            exit(0);
+        if (ReceiptLine."Loan No." = '') or not Loan.Get(ReceiptLine."Loan No.") then
+            exit(0);
+        Loan.CalcFields("Outstanding Interest", "Outstanding Principal", "Outstanding Insurance");
+        RunBal := ReceiptLine.Amount;
+        if ReceiptLine."Settlement Fee" > 0 then
+            RunBal -= MinAmount(RunBal, ReceiptLine."Settlement Fee");
+        if Loan."Outstanding Insurance" > 0 then
+            RunBal -= MinAmount(RunBal, Loan."Outstanding Insurance");
+        InterestOwed := Loan."Outstanding Interest" + ReceiptLine."Accrued Intrest";
+        if InterestOwed > 0 then
+            RunBal -= MinAmount(RunBal, InterestOwed);
+        if Loan."Outstanding Principal" > 0 then
+            RunBal -= MinAmount(RunBal, Loan."Outstanding Principal");
+        if RunBal < 0 then
+            exit(0);
+        exit(RunBal);
+    end;
+
+    /// <summary>
+    /// Called by the Post action before posting. When the customer paid more than the receipt lines
+    /// (or a loan line pays more than the loan owes), shows where the excess will go and, on confirmation,
+    /// adds the cash difference to the member's deposit account as a receipt line.
+    /// Returns false when the cashier cancels.
+    /// </summary>
+    procedure PrepareReceiptExcess(var ReceiptHeader: Record "Receipts Header"): Boolean
+    var
+        DepositAccount: Record "Account Credit";
+        ReceiptLine: Record "Receipt Line";
+        CashExcess: Decimal;
+        LoanExcess: Decimal;
+        LineExcess: Decimal;
+        LoanDetails: Text;
+        Question: Text;
+        NoDepositAccountErr: Label 'The customer has paid %1 more than is owed, but member %2 has no active Shares Deposit account to take it. Open a deposit account or correct the amounts.', Comment = '%1 = amount, %2 = member no.';
+        ExcessQst: Label 'The customer has paid %1 more than is owed.%2\\The excess will be posted to deposit account %3 (%4). Post the receipt?', Comment = '%1 = amount, %2 = details, %3 = account no., %4 = account name';
+        CashExcessTxt: Label '\- Cash received is %1 more than the receipt lines.', Comment = '%1 = amount';
+        LoanExcessTxt: Label '\- Loan %1 is overpaid by %2.', Comment = '%1 = loan no., %2 = amount';
+    begin
+        ReceiptHeader.CalcFields("Total Amount");
+        CashExcess := ReceiptHeader."Amount Recieved" - ReceiptHeader."Total Amount";
+        if CashExcess < 0 then
+            exit(true); // underpaid: the page's amount check reports it
+
+        ReceiptLine.SetRange(No, ReceiptHeader."No.");
+        ReceiptLine.SetRange(Posted, false);
+        ReceiptLine.SetFilter(Amount, '>0');
+        if ReceiptLine.FindSet() then
+            repeat
+                LineExcess := CalcLoanLineExcess(ReceiptLine);
+                if LineExcess > 0 then begin
+                    LoanExcess += LineExcess;
+                    LoanDetails += StrSubstNo(LoanExcessTxt, ReceiptLine."Loan No.", Format(LineExcess, 0, '<Precision,2:2><Standard Format,0>'));
+                end;
+            until ReceiptLine.Next() = 0;
+
+        if (CashExcess = 0) and (LoanExcess = 0) then
+            exit(true);
+        // Only member receipts can be credited to a deposit account; others keep the amount check.
+        if ReceiptHeader."Application Type" <> ReceiptHeader."Application Type"::Member then
+            exit(true);
+        if not FindMemberDepositAccount(ReceiptHeader."Member No.", DepositAccount) then
+            Error(NoDepositAccountErr, CashExcess + LoanExcess, ReceiptHeader."Member No.");
+
+        if CashExcess > 0 then
+            Question := StrSubstNo(CashExcessTxt, Format(CashExcess, 0, '<Precision,2:2><Standard Format,0>'));
+        Question := StrSubstNo(ExcessQst, Format(CashExcess + LoanExcess, 0, '<Precision,2:2><Standard Format,0>'),
+            Question + LoanDetails, DepositAccount."No.", DepositAccount.Name);
+        if not Confirm(Question, true) then
+            exit(false);
+
+        if CashExcess > 0 then
+            AddExcessDepositLine(ReceiptHeader, DepositAccount, CashExcess);
+        exit(true);
+    end;
+
+    local procedure AddExcessDepositLine(var ReceiptHeader: Record "Receipts Header"; DepositAccount: Record "Account Credit"; ExcessAmount: Decimal)
+    var
+        ReceiptLine: Record "Receipt Line";
+        TemplateLine: Record "Receipt Line";
+        RecType: Record "Receipts and Payment Types";
+    begin
+        // Add to the deposit line already on the receipt, if there is one.
+        ReceiptLine.SetRange(No, ReceiptHeader."No.");
+        ReceiptLine.SetRange("Account No.", DepositAccount."No.");
+        ReceiptLine.SetRange("Loan No.", '');
+        ReceiptLine.SetRange(Posted, false);
+        if ReceiptLine.FindFirst() then begin
+            ReceiptLine.Validate(Amount, ReceiptLine.Amount + ExcessAmount);
+            ReceiptLine.Modify(true);
+            exit;
+        end;
+
+        // Otherwise a new line, paid the same way as the rest of the receipt.
+        TemplateLine.SetRange(No, ReceiptHeader."No.");
+        if not TemplateLine.FindFirst() then
+            Clear(TemplateLine);
+        ReceiptLine.Init();
+        ReceiptLine.No := ReceiptHeader."No.";
+        ReceiptLine."Member No." := ReceiptHeader."Member No.";
+        RecType.SetRange(Type, RecType.Type::Receipt);
+        RecType.SetRange("Account Type", RecType."Account Type"::Credit);
+        RecType.SetRange(Blocked, false);
+        if RecType.FindFirst() then
+            ReceiptLine.Validate(Type, RecType.Code);
+        ReceiptLine."Product Category" := DepositAccount."Account Category";
+        ReceiptLine.Validate("Account No.", DepositAccount."No.");
+        ReceiptLine."Pay Mode" := TemplateLine."Pay Mode";
+        ReceiptLine."Cheque/Deposit Slip No" := TemplateLine."Cheque/Deposit Slip No";
+        ReceiptLine."Cheque/Deposit Slip Date" := TemplateLine."Cheque/Deposit Slip Date";
+        ReceiptLine."Transaction No." := TemplateLine."Transaction No.";
+        ReceiptLine.Validate(Amount, ExcessAmount);
+        ReceiptLine.Insert(true);
+    end;
+
+    /// <summary>
+    /// Posts a loan line's overpayment to the member's deposit account (credit), inside PerformPostReceipt.
+    /// </summary>
+    local procedure PostReceiptExcessToDeposit(ReceiptLine: Record "Receipt Line"; ReceiptHeader: Record "Receipts Header"; ExcessAmount: Decimal; LineNo: Integer; JTemplate: Code[10]; JBatch: Code[10]; Dim1: Code[10]; Dim2: Code[10])
+    var
+        DepositAccount: Record "Account Credit";
+        CustRec: Record Customer;
+        GenJnlLine: Record "Gen. Journal Line";
+        RegisterMngt: Codeunit "Register Management";
+        CustomerAccType: Enum CustAccountType;
+        AccDimension: Enum AccountDimension;
+        NoDepositAccountErr: Label 'Loan %1 is overpaid by %2, but member %3 has no active Shares Deposit account to take the excess.', Comment = '%1 = loan no., %2 = amount, %3 = member no.';
+        ExcessDescTxt: Label 'Excess on loan %1', Comment = '%1 = loan no.';
+    begin
+        if not FindMemberDepositAccount(ReceiptLine."Member No.", DepositAccount) then
+            Error(NoDepositAccountErr, ReceiptLine."Loan No.", ExcessAmount, ReceiptLine."Member No.");
+
+        // Deposit accounts post to the customer ledger; create the posting customer on first use.
+        if not CustRec.Get(DepositAccount."No.") then
+            RegisterMngt.fnCreateCustMemberPostAc(DepositAccount."No.",
+                DepositAccount.Name, '',
+                DepositAccount."Global Dimension 1 Code",
+                DepositAccount."Global Dimension 2 Code",
+                DepositAccount."Customer Posting Group", '',
+                DepositAccount.Status, DepositAccount."Product Type",
+                DepositAccount."ID/Passport No.",
+                DepositAccount."Member No.",
+                CustomerAccType::"Credit Account",
+                AccDimension::Credit, DepositAccount."Account Category");
+
+        InitializeEntry(GenJnlLine, LineNo, JTemplate, JBatch, ReceiptHeader."No.", ReceiptHeader."Currency Code",
+            ReceiptHeader."Document Date", Dim1, Dim2, ReceiptHeader.Date);
+        GenJnlLine."Source Code" := 'CASHRECJNL';
+        GenJnlLine."External Document No." := ReceiptLine."Loan No.";
+        GenJnlLine."Account Type" := GenJnlLine."Account Type"::Customer;
+        GenJnlLine.Validate("Account No.", DepositAccount."No.");
+        GenJnlLine.Validate("Currency Code", ReceiptHeader."Currency Code");
+        GenJnlLine.Validate(Amount, -ExcessAmount);
+        GenJnlLine.Description := CopyStr(StrSubstNo(ExcessDescTxt, ReceiptLine."Loan No."), 1, MaxStrLen(GenJnlLine.Description));
+        GenJnlLine.Validate("Shortcut Dimension 1 Code", Dim1);
+        GenJnlLine.Validate("Shortcut Dimension 2 Code", Dim2);
+        GenJnlLine.Insert(true);
+    end;
+
+    local procedure MinAmount(A: Decimal; B: Decimal): Decimal
+    begin
+        if A < B then
+            exit(A);
+        exit(B);
+    end;
+
+    #endregion
 
     procedure InitializeEntry(var RecRef: Record "Gen. Journal Line"; LineNo: Integer; JTemplate: Code[20]; JBatche: Code[20]; DocNo: Code[20]; CurrencyCode: Code[20]; TransactionDate: Date; Dimension1: Code[20]; Dimension2: Code[20]; PDate: Date)
     begin

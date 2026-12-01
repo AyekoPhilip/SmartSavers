@@ -404,6 +404,11 @@ page 50894 "Receipt Header"
                     Rec.TestField("Application Type");
                     Rec.TestField("Account Type");
                     Rec.TestField("Account No.");
+                    // Overpayment: offer to send the excess to the member's deposit account
+                    // (adds a deposit line for extra cash, so the totals then agree).
+                    if not BnkMngt.PrepareReceiptExcess(Rec) then
+                        exit;
+                    CurrPage.Update(false);
                     Rec.CalcFields("Total Amount");
                     if Rec."Amount Recieved" <> Rec."Total Amount" then Error(ErrorOnAmtDifference);
                     if Rec."Application Type" = Rec."Application Type"::Member then begin
