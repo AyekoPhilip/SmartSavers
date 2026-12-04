@@ -448,6 +448,39 @@ page 50809 "Savings Account Card"
                     RegistryMngt.fnAccountEntries(Rec, Response);
                 end;
             }
+            action(ChangeStatus)
+            {
+                Caption = 'Change Status';
+                ToolTip = 'Changes the account status (for example Active, Dormant, Frozen or Closed). A reason is required and the change is saved in the status history.';
+                Image = ChangeStatus;
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    AccountBanking: Record "Account Banking";
+                    StatusChangeEntry: Record "Account Status Change Entry";
+                    ChangeStatusDialog: Page "Change Account Status";
+                begin
+                    if not StatusChangeEntry.CanChangeStatus() then
+                        Error(NoStatusPermissionErr);
+                    AccountBanking.Get(Rec."No.");
+                    ChangeStatusDialog.SetAccount(AccountBanking);
+                    if ChangeStatusDialog.RunModal() <> Action::OK then
+                        exit;
+                    StatusChangeEntry.ChangeStatus(AccountBanking, ChangeStatusDialog.GetNewStatus(), ChangeStatusDialog.GetReason());
+                    CurrPage.Update(false);
+                    Message(StatusChangedMsg, AccountBanking."No.", AccountBanking.Status);
+                end;
+            }
+            action(StatusHistory)
+            {
+                Caption = 'Status History';
+                ToolTip = 'Shows every status change on this account: who changed it, when and why.';
+                Image = History;
+                RunObject = Page "Account Status History";
+                RunPageLink = "Account No." = field("No.");
+                ApplicationArea = All;
+            }
             action("Bank Accounts")
             {
                 Image = BankAccount;
@@ -556,6 +589,12 @@ page 50809 "Savings Account Card"
             {
                 Caption = 'Process', Comment = 'Generated from the PromotedActionCategories property index 1.';
 
+                actionref(ChangeStatus_Promoted; ChangeStatus)
+                {
+                }
+                actionref(StatusHistory_Promoted; StatusHistory)
+                {
+                }
                 actionref("Process Lien_Promoted"; "Process Lien")
                 {
                 }
@@ -680,6 +719,8 @@ page 50809 "Savings Account Card"
         NoOfPeriod: Integer;
         FactP: Record "Product Factory";
         StyleTxt: Text[100];
+        NoStatusPermissionErr: Label 'You do not have permission to change account status. Ask your administrator to give you the Account Status function in Status Change Permissions.';
+        StatusChangedMsg: Label 'Account %1 is now %2.', Comment = '%1 = account no., %2 = status';
 
     local procedure SetControlApprearance()
     begin
