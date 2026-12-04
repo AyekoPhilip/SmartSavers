@@ -477,7 +477,8 @@ codeunit 50023 "Mngt. Post Alt. Channels"
                     CredAccount.SetRange("Member No.", BosaAcc."Member No.");
                     CredAccount.SetRange(Blocked, CredAccount.Blocked::" ");
                     CredAccount.SetRange("Account Category", CredAccount."Account Category"::"Registration Fee");
-                    if CredAccount.FindFirst() then begin
+                    // A deposit made straight to the member deposit account goes there in full; registration fee is not deducted.
+                    if (BosaAcc."Account Category" <> BosaAcc."Account Category"::"Shares Deposit") and CredAccount.FindFirst() then begin
                         if not CredAccount."Registration Fee Paid" then begin
                             if PeriodicMngt.getAccountMinBalance(CredAccount."Member No.", CredAccount."Product Type") > 0 then begin
 
@@ -504,7 +505,8 @@ codeunit 50023 "Mngt. Post Alt. Channels"
                         end;
                     end;
 
-                    if RunBal[1] > 0 then begin
+                    // A deposit made straight to the member deposit account goes there in full; share capital is not deducted.
+                    if (RunBal[1] > 0) and (BosaAcc."Account Category" <> BosaAcc."Account Category"::"Shares Deposit") then begin
 
                         CredAccount.Reset();
                         CredAccount.SetRange("Member No.", BosaAcc."Member No.");
