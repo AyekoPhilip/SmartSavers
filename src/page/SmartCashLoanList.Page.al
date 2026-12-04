@@ -58,8 +58,14 @@ page 51022 "Smart Cash Loan List"
                 field(DaysInArrears; DaysInArrears)
                 {
                     Caption = 'Days Since Arrears Start';
-                    ToolTip = 'Specifies the number of days from the last repayment (or disbursement) date to today.';
+                    ToolTip = 'Specifies the number of days from the last repayment (or disbursement) date to today. After a lifecycle reset the days are counted from the Count Restarted On date.';
                     BlankZero = true;
+                    ApplicationArea = All;
+                }
+                field("Lifecycle Restart Date"; Rec."Lifecycle Restart Date")
+                {
+                    Caption = 'Count Restarted On';
+                    ToolTip = 'Specifies the date from which the days are counted again after the Smart Cash lifecycle was reset.';
                     ApplicationArea = All;
                 }
                 field(RolloverDueDate; RolloverDueDate)
@@ -216,6 +222,14 @@ page 51022 "Smart Cash Loan List"
                 RunObject = Report "Delete Smart Cash Lifecycle";
                 ApplicationArea = All;
             }
+            action(ResetLifecycle)
+            {
+                Caption = 'Reset Lifecycle';
+                ToolTip = 'Deletes the lifecycle postings and clears the loans'' rollover, penalty, default and blacklist dates, so the Loan Default Lifecycle can be redone. Administrators only.';
+                Image = ResetStatus;
+                RunObject = Report "Reset Smart Cash Lifecycle";
+                ApplicationArea = All;
+            }
             action(DeletedEntries)
             {
                 Caption = 'Deleted Lifecycle Entries';
@@ -254,6 +268,7 @@ page 51022 "Smart Cash Loan List"
                 actionref(ShowAll_Promoted; ShowAll) { }
                 actionref(RunLifecycle_Promoted; RunLifecycle) { }
                 actionref(ReverseLifecycle_Promoted; ReverseLifecycle) { }
+                actionref(ResetLifecycle_Promoted; ResetLifecycle) { }
                 actionref(RolloverReminder_Promoted; RolloverReminder) { }
                 actionref(LifecycleSetup_Promoted; LifecycleSetup) { }
             }

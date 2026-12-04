@@ -75,15 +75,20 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
 
     /// <summary>
     /// The arrears clock starts from the last repayment date, or the disbursement date when nothing has been repaid.
+    /// When the lifecycle was reset with a restart date, the clock never starts before that date.
     /// </summary>
     procedure GetArrearsStartDate(Loan: Record Loans): Date
     var
+        StartDate: Date;
         LastPaymentDate: Date;
     begin
+        StartDate := Loan."Disbursement Date";
         LastPaymentDate := GetLastPaymentDate(Loan);
-        if LastPaymentDate > Loan."Disbursement Date" then
-            exit(LastPaymentDate);
-        exit(Loan."Disbursement Date");
+        if LastPaymentDate > StartDate then
+            StartDate := LastPaymentDate;
+        if Loan."Lifecycle Restart Date" > StartDate then
+            StartDate := Loan."Lifecycle Restart Date";
+        exit(StartDate);
     end;
 
     /// <summary>

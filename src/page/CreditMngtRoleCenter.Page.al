@@ -720,6 +720,13 @@ page 51047 "Credit Mngt. Role Center"
                     ToolTip = 'Permanently deletes the rollover interest, default penalty and deposit recovery entries with a document no. and posting date, so the lifecycle can be run again with the correct amounts. Administrators only.';
                     ApplicationArea = All;
                 }
+                action(ResetSmartCashLifecycle)
+                {
+                    RunObject = Report "Reset Smart Cash Lifecycle";
+                    Caption = 'Reset Smart Cash Loan Default Lifecycle';
+                    ToolTip = 'Deletes the lifecycle postings and clears the loans'' rollover, penalty, default and blacklist dates, so the Loan Default Lifecycle can be redone. Administrators only.';
+                    ApplicationArea = All;
+                }
                 action(SmartCashRolloverReminder)
                 {
                     RunObject = Report "Smart Cash Rollover Reminder";

@@ -1172,6 +1172,12 @@ table 50390 "Loans"
             Caption = 'Facility Blacklist Until';
             DataClassification = CustomerContent;
         }
+        field(50151; "Lifecycle Restart Date"; Date)
+        {
+            // Set by Reset Smart Cash Lifecycle: the arrears count never starts before this date.
+            Caption = 'Lifecycle Restart Date';
+            DataClassification = CustomerContent;
+        }
     }
     keys
     {
