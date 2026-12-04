@@ -5049,11 +5049,18 @@ codeunit 50040 "Banking Procedure Mngt."
         ReceiptLine.Init();
         ReceiptLine.No := ReceiptHeader."No.";
         ReceiptLine."Member No." := ReceiptHeader."Member No.";
+        // The line's Account No. only accepts credit accounts whose posting group equals the line's
+        // Grouping, which comes from the receipt type. Use the credit type set up for the deposit
+        // account's posting group; failing that, any credit type with the grouping set to match.
         RecType.SetRange(Type, RecType.Type::Receipt);
         RecType.SetRange("Account Type", RecType."Account Type"::Credit);
         RecType.SetRange(Blocked, false);
+        RecType.SetRange("Default Grouping", DepositAccount."Customer Posting Group");
+        if not RecType.FindFirst() then
+            RecType.SetRange("Default Grouping");
         if RecType.FindFirst() then
             ReceiptLine.Validate(Type, RecType.Code);
+        ReceiptLine.Grouping := DepositAccount."Customer Posting Group";
         ReceiptLine."Product Category" := DepositAccount."Account Category";
         ReceiptLine.Validate("Account No.", DepositAccount."No.");
         ReceiptLine."Pay Mode" := TemplateLine."Pay Mode";
