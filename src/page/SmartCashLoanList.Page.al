@@ -210,10 +210,18 @@ page 51022 "Smart Cash Loan List"
             }
             action(ReverseLifecycle)
             {
-                Caption = 'Reverse Lifecycle Postings';
-                ToolTip = 'Reverses the rollover interest, default penalty and deposit recovery the lifecycle posted on a date (yesterday by default), so the lifecycle can be run again with the correct amounts.';
-                Image = ReverseRegister;
-                RunObject = Report "Reverse Smart Cash Lifecycle";
+                Caption = 'Delete Lifecycle Postings';
+                ToolTip = 'Permanently deletes the rollover interest, default penalty and deposit recovery entries with a document no. and posting date, so the lifecycle can be run again with the correct amounts. Administrators only.';
+                Image = Delete;
+                RunObject = Report "Delete Smart Cash Lifecycle";
+                ApplicationArea = All;
+            }
+            action(DeletedEntries)
+            {
+                Caption = 'Deleted Lifecycle Entries';
+                ToolTip = 'Shows the copies of the lifecycle ledger entries that were deleted, with who deleted them and when.';
+                Image = Log;
+                RunObject = Page "Smart Cash Deleted Entries";
                 ApplicationArea = All;
             }
             action(RolloverReminder)

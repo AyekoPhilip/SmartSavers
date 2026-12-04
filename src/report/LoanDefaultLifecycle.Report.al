@@ -301,8 +301,8 @@ report 50802 "Loan Default Lifecycle"
         CustLedgerEntry: Record "Cust. Ledger Entry";
         NetRecovered: Decimal;
     begin
-        // Net of any reversal posted by the Reverse Smart Cash Lifecycle report (same date, description
-        // 'Deposit recovery - <loan> (reversed)'), so a reversed recovery can be posted again.
+        // Net of any reversing entry (description 'Deposit recovery - <loan> (reversed)') on the same date,
+        // so a reversed recovery can be posted again.
         CustLedgerEntry.SetRange("Loan No.", LoanNo);
         CustLedgerEntry.SetRange("Customer No.", Loan."Loan Account");
         CustLedgerEntry.SetRange("Posting Date", PostingDate);

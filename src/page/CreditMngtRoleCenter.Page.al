@@ -713,11 +713,11 @@ page 51047 "Credit Mngt. Role Center"
                     ToolTip = 'Applies the 30-day rollover interest, the 60-day default penalty and blacklist, and recovers defaulted Smart Cash loans from deposits.';
                     ApplicationArea = All;
                 }
-                action(ReverseSmartCashLifecycle)
+                action(DeleteSmartCashLifecycle)
                 {
-                    RunObject = Report "Reverse Smart Cash Lifecycle";
-                    Caption = 'Reverse Smart Cash Lifecycle';
-                    ToolTip = 'Reverses the rollover interest, default penalty and deposit recovery the lifecycle posted on a date, so the lifecycle can be run again with the correct amounts.';
+                    RunObject = Report "Delete Smart Cash Lifecycle";
+                    Caption = 'Delete Smart Cash Lifecycle Entries';
+                    ToolTip = 'Permanently deletes the rollover interest, default penalty and deposit recovery entries with a document no. and posting date, so the lifecycle can be run again with the correct amounts. Administrators only.';
                     ApplicationArea = All;
                 }
                 action(SmartCashRolloverReminder)

@@ -31,13 +31,6 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
         exit('SMARTCASH');
     end;
 
-    /// <summary>
-    /// Journal batch the Reverse Smart Cash Lifecycle report builds its lines in.
-    /// </summary>
-    procedure ReversalBatchName(): Code[10]
-    begin
-        exit('SC-REVERSE');
-    end;
 
     /// <summary>
     /// Creates the batch in the template if it does not exist. The batch has no number series, because the
@@ -97,7 +90,7 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
     /// Latest date the member actually paid something into the loan, within the loan's Date Filter.
     /// Only payment transaction types count (Repayment, Interest/Penalty/Insurance/Ledger Fee Paid), so the
     /// charges the lifecycle posts (and their reversals) never restart the arrears clock. Payments are netted
-    /// per day: a payment reversed on the same day (see the Reverse Smart Cash Lifecycle report) does not count.
+    /// per day, and entries marked Reversed are ignored, so a reversed payment does not count.
     /// Returns 0D when nothing was paid.
     /// </summary>
     procedure GetLastPaymentDate(Loan: Record Loans): Date
