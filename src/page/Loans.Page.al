@@ -348,7 +348,7 @@ page 51038 "Loans"
                 field(RecoveryDueDate; RecoveryDueDate)
                 {
                     Caption = 'Deposit Recovery Due Date';
-                    ToolTip = 'Specifies the date the arrears are recovered from the member''s share deposits (60 days after the penalty was applied).';
+                    ToolTip = 'Specifies the date the arrears are recovered from the member''s share deposits (the same day the penalty is applied).';
                     ApplicationArea = All;
                 }
                 field(RecoveredFromDeposits; RecoveredFromDeposits)

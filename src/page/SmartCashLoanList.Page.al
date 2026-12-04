@@ -88,7 +88,7 @@ page 51022 "Smart Cash Loan List"
                 field(RecoveryDueDate; RecoveryDueDate)
                 {
                     Caption = 'Deposit Recovery Due Date';
-                    ToolTip = 'Specifies the date the arrears are recovered from the member''s share deposits (60 days after the penalty).';
+                    ToolTip = 'Specifies the date the arrears are recovered from the member''s share deposits (the same day the penalty is applied).';
                     ApplicationArea = All;
                 }
                 field(RecoveredFromDeposits; RecoveredFromDeposits)
@@ -208,6 +208,14 @@ page 51022 "Smart Cash Loan List"
                 RunObject = Report "Loan Default Lifecycle";
                 ApplicationArea = All;
             }
+            action(ReverseLifecycle)
+            {
+                Caption = 'Reverse Lifecycle Postings';
+                ToolTip = 'Reverses the rollover interest, default penalty and deposit recovery the lifecycle posted on a date (yesterday by default), so the lifecycle can be run again with the correct amounts.';
+                Image = ReverseRegister;
+                RunObject = Report "Reverse Smart Cash Lifecycle";
+                ApplicationArea = All;
+            }
             action(RolloverReminder)
             {
                 Caption = 'Send Rollover Reminders';
@@ -237,6 +245,7 @@ page 51022 "Smart Cash Loan List"
                 actionref(ShowBlacklisted_Promoted; ShowBlacklisted) { }
                 actionref(ShowAll_Promoted; ShowAll) { }
                 actionref(RunLifecycle_Promoted; RunLifecycle) { }
+                actionref(ReverseLifecycle_Promoted; ReverseLifecycle) { }
                 actionref(RolloverReminder_Promoted; RolloverReminder) { }
                 actionref(LifecycleSetup_Promoted; LifecycleSetup) { }
             }

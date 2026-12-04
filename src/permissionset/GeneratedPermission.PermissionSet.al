@@ -916,6 +916,7 @@ permissionset 50000 GeneratedPermission
         report "Repayment Schedule Application"=X,
         report "Repayment Schedule-Loans"=X,
         report "Reverse Cred. Entry"=X,
+        report "Reverse Smart Cash Lifecycle"=X,
         report "Risk Assessment Matrix"=X,
         report "Risk Claim Form"=X,
         report "Sacco Regulatory (Form 3B)"=X,

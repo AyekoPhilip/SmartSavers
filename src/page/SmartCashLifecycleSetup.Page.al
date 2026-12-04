@@ -20,6 +20,10 @@ page 50837 "Smart Cash Lifecycle Setup"
                     ApplicationArea = All;
                     ShowMandatory = true;
                 }
+                field("Rollover Interest %"; Rec."Rollover Interest %")
+                {
+                    ApplicationArea = All;
+                }
                 field("Default Penalty %"; Rec."Default Penalty %")
                 {
                     ApplicationArea = All;

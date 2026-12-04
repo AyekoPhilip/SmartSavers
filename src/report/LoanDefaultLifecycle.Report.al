@@ -30,6 +30,7 @@ report 50802 "Loan Default Lifecycle"
                 LoanRecovered: Decimal;
                 RecoveryDueDate: Date;
                 RecoveryIsDue: Boolean;
+                PendingCharges: Decimal;
             begin
                 CalcFields("Outstanding Principal", "Outstanding Balance", "Outstanding Bill");
                 if "Outstanding Balance" <= 0 then
@@ -43,12 +44,15 @@ report 50802 "Loan Default Lifecycle"
 
                 if "Rollover Date" = 0D then
                     if PostingDate >= SmartCashMgt.GetRolloverDueDate(Loan) then begin
+                        // Rollover interest = Rollover Interest % (default 7%) of the outstanding principal,
+                        // e.g. 7% x 20,000 = 1,400.
                         PrincipalBalance := "Outstanding Principal";
                         if PrincipalBalance < 0 then
                             PrincipalBalance := 0;
-                        InterestAmount := Round(PrincipalBalance * "Interest Rate" / 1200,
+                        InterestAmount := Round(PrincipalBalance * RolloverPercent / 100,
                             GLSetup."Amount Rounding Precision");
                         if InterestAmount > 0 then begin
+                            PendingCharges += InterestAmount;
                             Product.Get("Product Type");
                             Product.TestField("Interest Account (G/L)");
                             AddJournalLine(Enum::"Gen. Journal Account Type"::Customer,
@@ -65,8 +69,12 @@ report 50802 "Loan Default Lifecycle"
                 if ("Penalty Applied Date" = 0D) and (PostingDate >= CalcDate('<60D>', ArrearsStartDate)) then begin
                     Product.Get("Product Type");
                     Product.TestField("Penalty Paid Account");
-                    PenaltyAmount := Round("Outstanding Balance" * PenaltyPercent / 100,
+                    // Penalty on the whole balance, including a rollover charged in this same run
+                    // (still a journal line), e.g. 20% x 22,800 = 4,560.
+                    PenaltyAmount := Round(("Outstanding Balance" + PendingCharges) * PenaltyPercent / 100,
                         GLSetup."Amount Rounding Precision");
+                    if PenaltyAmount > 0 then
+                        PendingCharges += PenaltyAmount;
                     if PenaltyAmount > 0 then
                         AddJournalLine(Enum::"Gen. Journal Account Type"::Customer,
                             "Loan Account", PenaltyAmount, Enum::"Gen. Journal Account Type"::"G/L Account",
@@ -81,8 +89,8 @@ report 50802 "Loan Default Lifecycle"
                         TotalPenalty += PenaltyAmount;
                 end;
 
-                // Recover arrears from the member's active share deposit account once the
-                // 60 day post-penalty period has elapsed.
+                // Recover the balance from the member's active share deposit accounts on the
+                // recovery due date (the penalty date: the same run that charges the penalty).
                 // AL evaluates every operand of "and", so a CalcDate guarded only by "<> 0D" in the
                 // same condition still runs on a blank date. Work the date out once, safely (0D = no penalty yet).
                 RecoveryDueDate := SmartCashMgt.GetRecoveryDueDate(Loan);
@@ -97,8 +105,10 @@ report 50802 "Loan Default Lifecycle"
                         "Facility Blacklist Until" := CalcDate('<90D>', "Penalty Applied Date");
 
                 if RecoveryIsDue and not RecoveryAlreadyPosted("No.") then begin
+                    // Posted balance plus what this run has just charged (rollover, penalty),
+                    // e.g. 22,800 + 4,560 = 27,360.
                     CalcFields("Outstanding Balance");
-                    RecoveryAmount := "Outstanding Balance";
+                    RecoveryAmount := "Outstanding Balance" + PendingCharges;
                     RecoveryDeposit.SetRange("Member No.", "Account No.");
                     RecoveryDeposit.SetRange("Account Category", RecoveryDeposit."Account Category"::"Shares Deposit");
                     RecoveryDeposit.SetRange(Status, RecoveryDeposit.Status::Active);
@@ -141,6 +151,12 @@ report 50802 "Loan Default Lifecycle"
                         ApplicationArea = All;
                         Caption = 'As-at / Posting Date';
                     }
+                    field(RolloverPercent; RolloverPercent)
+                    {
+                        ApplicationArea = All;
+                        Caption = 'Rollover Interest %';
+                        ToolTip = 'Interest charged at rollover, as a percentage of the outstanding principal.';
+                    }
                     field(PenaltyPercent; PenaltyPercent)
                     {
                         ApplicationArea = All;
@@ -164,6 +180,8 @@ report 50802 "Loan Default Lifecycle"
             PostingDate := WorkDate();
         if PenaltyPercent = 0 then
             PenaltyPercent := 20;
+        if RolloverPercent = 0 then
+            RolloverPercent := SmartCashMgt.RolloverInterestPercent();
     end;
 
     trigger OnPreReport()
@@ -192,11 +210,12 @@ report 50802 "Loan Default Lifecycle"
         if not UserTemplate.FindFirst() then
             Error('No automated posting setup exists for user %1.', TemplateUserId);
         UserTemplate.TestField("Bills Template");
-        UserTemplate.TestField("Bills Batch");
         JournalTemplate := UserTemplate."Bills Template";
-        JournalBatch := UserTemplate."Bills Batch";
         GenJournalTemplate.Get(JournalTemplate);
         GenJournalTemplate.TestField(Recurring, false);
+        // A batch of its own: clearing it below never deletes the user's other Bills journal lines.
+        JournalBatch := SmartCashMgt.LifecycleBatchName();
+        SmartCashMgt.EnsureJournalBatch(JournalTemplate, JournalBatch, 'Smart Cash lifecycle');
         GenJournalBatch.Get(JournalTemplate, JournalBatch);
         GenJournalLine.LockTable();
         GenJournalLine.SetRange("Journal Template Name", JournalTemplate);
@@ -248,6 +267,7 @@ report 50802 "Loan Default Lifecycle"
         TotalPenalty: Decimal;
         TotalRecovered: Decimal;
         TemplateUserId: Code[50];
+        RolloverPercent: Decimal;
 
     /// <summary>
     /// Options for an unattended run (job queue or catch-up), used with UseRequestPage(false).
@@ -279,12 +299,21 @@ report 50802 "Loan Default Lifecycle"
     local procedure RecoveryAlreadyPosted(LoanNo: Code[20]): Boolean
     var
         CustLedgerEntry: Record "Cust. Ledger Entry";
+        NetRecovered: Decimal;
     begin
+        // Net of any reversal posted by the Reverse Smart Cash Lifecycle report (same date, description
+        // 'Deposit recovery - <loan> (reversed)'), so a reversed recovery can be posted again.
         CustLedgerEntry.SetRange("Loan No.", LoanNo);
+        CustLedgerEntry.SetRange("Customer No.", Loan."Loan Account");
         CustLedgerEntry.SetRange("Posting Date", PostingDate);
         CustLedgerEntry.SetRange("Transaction Type", CustLedgerEntry."Transaction Type"::Repayment);
         CustLedgerEntry.SetRange(Reversed, false);
         CustLedgerEntry.SetFilter(Description, 'Deposit recovery*');
-        exit(not CustLedgerEntry.IsEmpty());
+        if CustLedgerEntry.FindSet() then
+            repeat
+                CustLedgerEntry.CalcFields(Amount);
+                NetRecovered -= CustLedgerEntry.Amount;
+            until CustLedgerEntry.Next() = 0;
+        exit(NetRecovered > 0);
     end;
 }

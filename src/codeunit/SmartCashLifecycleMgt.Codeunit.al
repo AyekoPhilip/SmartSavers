@@ -22,19 +22,128 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
         exit(SmartCashProductTok);
     end;
 
+    /// <summary>
+    /// Journal batch the lifecycle report builds its lines in. It is separate from the users' own
+    /// batches, so clearing it never deletes anyone's other journal lines.
+    /// </summary>
+    procedure LifecycleBatchName(): Code[10]
+    begin
+        exit('SMARTCASH');
+    end;
+
+    /// <summary>
+    /// Journal batch the Reverse Smart Cash Lifecycle report builds its lines in.
+    /// </summary>
+    procedure ReversalBatchName(): Code[10]
+    begin
+        exit('SC-REVERSE');
+    end;
+
+    /// <summary>
+    /// Creates the batch in the template if it does not exist. The batch has no number series, because the
+    /// Smart Cash reports set their own document numbers.
+    /// </summary>
+    procedure EnsureJournalBatch(TemplateName: Code[10]; BatchName: Code[10]; BatchDescription: Text[100])
+    var
+        GenJournalBatch: Record "Gen. Journal Batch";
+    begin
+        if GenJournalBatch.Get(TemplateName, BatchName) then begin
+            if (GenJournalBatch."No. Series" <> '') or (GenJournalBatch."Posting No. Series" <> '') then begin
+                GenJournalBatch."No. Series" := '';
+                GenJournalBatch."Posting No. Series" := '';
+                GenJournalBatch.Modify();
+            end;
+            exit;
+        end;
+        GenJournalBatch.Init();
+        GenJournalBatch."Journal Template Name" := TemplateName;
+        GenJournalBatch.Name := BatchName;
+        GenJournalBatch.Description := CopyStr(BatchDescription, 1, MaxStrLen(GenJournalBatch.Description));
+        GenJournalBatch.Insert(true);
+    end;
+
     procedure RolloverPeriodDays(): Integer
     begin
         exit(30);
     end;
 
     /// <summary>
+    /// Rollover interest is charged at this percentage of the outstanding principal (default 7%).
+    /// </summary>
+    procedure RolloverInterestPercent(): Decimal
+    var
+        Setup: Record "Smart Cash Lifecycle Setup";
+    begin
+        if Setup.Get() then
+            if Setup."Rollover Interest %" > 0 then
+                exit(Setup."Rollover Interest %");
+        exit(7);
+    end;
+
+    /// <summary>
     /// The arrears clock starts from the last repayment date, or the disbursement date when nothing has been repaid.
     /// </summary>
     procedure GetArrearsStartDate(Loan: Record Loans): Date
+    var
+        LastPaymentDate: Date;
     begin
-        if Loan."Last Pay Date" <> 0D then
-            exit(Loan."Last Pay Date");
+        LastPaymentDate := GetLastPaymentDate(Loan);
+        if LastPaymentDate > Loan."Disbursement Date" then
+            exit(LastPaymentDate);
         exit(Loan."Disbursement Date");
+    end;
+
+    /// <summary>
+    /// Latest date the member actually paid something into the loan, within the loan's Date Filter.
+    /// Only payment transaction types count (Repayment, Interest/Penalty/Insurance/Ledger Fee Paid), so the
+    /// charges the lifecycle posts (and their reversals) never restart the arrears clock. Payments are netted
+    /// per day: a payment reversed on the same day (see the Reverse Smart Cash Lifecycle report) does not count.
+    /// Returns 0D when nothing was paid.
+    /// </summary>
+    procedure GetLastPaymentDate(Loan: Record Loans): Date
+    var
+        DetCustLedgEntry: Record "Detailed Cust. Ledg. Entry";
+        NetByDate: Dictionary of [Date, Decimal];
+        PostingDate: Date;
+        LastDate: Date;
+    begin
+        DetCustLedgEntry.SetRange("Loan No.", Loan."No.");
+        if Loan."Loan Account" <> '' then
+            DetCustLedgEntry.SetRange("Customer No.", Loan."Loan Account");
+        DetCustLedgEntry.SetRange("Entry Type", DetCustLedgEntry."Entry Type"::"Initial Entry");
+        DetCustLedgEntry.SetFilter("Transaction Type", '%1|%2|%3|%4|%5',
+            DetCustLedgEntry."Transaction Type"::Repayment,
+            DetCustLedgEntry."Transaction Type"::"Interest Paid",
+            DetCustLedgEntry."Transaction Type"::"Penalty Paid",
+            DetCustLedgEntry."Transaction Type"::"Insurance Paid",
+            DetCustLedgEntry."Transaction Type"::"Ledger Fee Paid");
+        if Loan.GetFilter("Date Filter") <> '' then
+            DetCustLedgEntry.SetFilter("Posting Date", Loan.GetFilter("Date Filter"));
+        DetCustLedgEntry.SetLoadFields("Posting Date", "Amount (LCY)", "Cust. Ledger Entry No.");
+        if DetCustLedgEntry.FindSet() then
+            repeat
+                // A payment and its reversal (both marked Reversed) cancel out, whatever their dates.
+                if not IsReversedEntry(DetCustLedgEntry."Cust. Ledger Entry No.") then
+                    if NetByDate.ContainsKey(DetCustLedgEntry."Posting Date") then
+                        NetByDate.Set(DetCustLedgEntry."Posting Date",
+                            NetByDate.Get(DetCustLedgEntry."Posting Date") + DetCustLedgEntry."Amount (LCY)")
+                    else
+                        NetByDate.Add(DetCustLedgEntry."Posting Date", DetCustLedgEntry."Amount (LCY)");
+            until DetCustLedgEntry.Next() = 0;
+        foreach PostingDate in NetByDate.Keys() do
+            if (NetByDate.Get(PostingDate) < 0) and (PostingDate > LastDate) then
+                LastDate := PostingDate;
+        exit(LastDate);
+    end;
+
+    local procedure IsReversedEntry(CustLedgerEntryNo: Integer): Boolean
+    var
+        CustLedgerEntry: Record "Cust. Ledger Entry";
+    begin
+        CustLedgerEntry.SetLoadFields(Reversed);
+        if CustLedgerEntry.Get(CustLedgerEntryNo) then
+            exit(CustLedgerEntry.Reversed);
+        exit(false);
     end;
 
     /// <summary>
@@ -101,13 +210,22 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
     end;
 
     /// <summary>
-    /// Date on which arrears are recovered from deposits (60 days after the penalty). Returns 0D before a penalty.
+    /// Days between the default penalty and recovering the balance from deposits (0 = the same run).
+    /// </summary>
+    procedure RecoveryDelayDays(): Integer
+    begin
+        exit(0);
+    end;
+
+    /// <summary>
+    /// Date on which the balance is recovered from deposits: the penalty date plus RecoveryDelayDays.
+    /// Returns 0D before a penalty.
     /// </summary>
     procedure GetRecoveryDueDate(Loan: Record Loans): Date
     begin
         if Loan."Penalty Applied Date" = 0D then
             exit(0D);
-        exit(CalcDate('<60D>', Loan."Penalty Applied Date"));
+        exit(Loan."Penalty Applied Date" + RecoveryDelayDays());
     end;
 
     procedure GetDaysInArrears(Loan: Record Loans; AsAtDate: Date): Integer

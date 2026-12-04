@@ -25,6 +25,14 @@ table 50800 "Smart Cash Lifecycle Setup"
             MinValue = 0;
             DecimalPlaces = 0 : 2;
         }
+        field(13; "Rollover Interest %"; Decimal)
+        {
+            Caption = 'Rollover Interest %';
+            ToolTip = 'Specifies the interest charged at rollover (day 30), as a percentage of the outstanding principal. For example, 7% of 20,000 = 1,400.';
+            InitValue = 7;
+            MinValue = 0;
+            DecimalPlaces = 0 : 2;
+        }
         field(12; "Post Lifecycle Journal"; Boolean)
         {
             Caption = 'Post Lifecycle Journal';
