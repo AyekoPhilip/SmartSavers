@@ -258,6 +258,39 @@ page 51006 "Account Card Credit"
             {
                 Caption = 'Reports';
             }
+            action(ChangeStatus)
+            {
+                Caption = 'Change Status';
+                ToolTip = 'Changes the account status (for example Active, Dormant, Frozen or Closed). A reason is required and the change is saved in the status history.';
+                Image = ChangeStatus;
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    AccountCredit: Record "Account Credit";
+                    StatusChangeEntry: Record "Account Status Change Entry";
+                    ChangeStatusDialog: Page "Change Account Status";
+                begin
+                    if not StatusChangeEntry.CanChangeStatus() then
+                        Error(NoStatusPermissionErr);
+                    AccountCredit.Get(Rec."No.");
+                    ChangeStatusDialog.SetCreditAccount(AccountCredit);
+                    if ChangeStatusDialog.RunModal() <> Action::OK then
+                        exit;
+                    StatusChangeEntry.ChangeCreditStatus(AccountCredit, ChangeStatusDialog.GetNewStatus(), ChangeStatusDialog.GetReason());
+                    CurrPage.Update(false);
+                    Message(StatusChangedMsg, AccountCredit."No.", AccountCredit.Status);
+                end;
+            }
+            action(StatusHistory)
+            {
+                Caption = 'Status History';
+                ToolTip = 'Shows every status change on this account: who changed it, when and why.';
+                Image = History;
+                RunObject = Page "Account Status History";
+                RunPageLink = "Account Type" = const(Credit), "Account No." = field("No.");
+                ApplicationArea = All;
+            }
             action(Statement)
             {
                 Image = Customer;
@@ -349,6 +382,12 @@ page 51006 "Account Card Credit"
             {
                 Caption = 'Process', Comment = 'Generated from the PromotedActionCategories property index 1.';
 
+                actionref(ChangeStatus_Promoted; ChangeStatus)
+                {
+                }
+                actionref(StatusHistory_Promoted; StatusHistory)
+                {
+                }
                 actionref(Email_Promoted; Email)
                 {
                 }
@@ -427,6 +466,8 @@ page 51006 "Account Card Credit"
         IsFixedDeposit: Boolean;
         SavingsAccounts: Record "Account Banking";
         CustMembr: Record Member;
+        NoStatusPermissionErr: Label 'You do not have permission to change account status. Ask your administrator to give you the Account Status function in Status Change Permissions.';
+        StatusChangedMsg: Label 'Account %1 is now %2.', Comment = '%1 = account no., %2 = status';
 
     local procedure SetControlApprearance()
     begin

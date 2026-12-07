@@ -21,6 +21,11 @@ page 50876 "Account Status History"
                 {
                     ApplicationArea = All;
                 }
+                field("Account Type"; Rec."Account Type")
+                {
+                    ToolTip = 'Specifies whether the account is a savings account or a credit account.';
+                    ApplicationArea = All;
+                }
                 field("Account No."; Rec."Account No.")
                 {
                     ApplicationArea = All;

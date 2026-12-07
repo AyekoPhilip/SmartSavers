@@ -67,6 +67,14 @@ page 50875 "Change Account Status"
         NewStatus := AccountBanking.Status;
     end;
 
+    procedure SetCreditAccount(AccountCredit: Record "Account Credit")
+    begin
+        AccountNo := AccountCredit."No.";
+        AccountName := AccountCredit.Name;
+        CurrentStatus := AccountCredit.Status;
+        NewStatus := AccountCredit.Status;
+    end;
+
     procedure GetNewStatus(): Enum "MemberStatus"
     begin
         exit(NewStatus);

@@ -478,7 +478,7 @@ page 50809 "Savings Account Card"
                 ToolTip = 'Shows every status change on this account: who changed it, when and why.';
                 Image = History;
                 RunObject = Page "Account Status History";
-                RunPageLink = "Account No." = field("No.");
+                RunPageLink = "Account Type" = const(Savings), "Account No." = field("No.");
                 ApplicationArea = All;
             }
             action("Bank Accounts")
