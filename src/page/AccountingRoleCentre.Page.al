@@ -145,6 +145,14 @@ page 50050 "Accounting Role Centre"
                 Image = "Report";
                 RunObject = Report "Insider Lending";
             }
+            action("Insider Lending Return")
+            {
+                ApplicationArea = Basic, Suite;
+                Caption = 'Insider Lending Return';
+                ToolTip = 'SASRA insider lending and performance return as at a date: new loans for the month, balances, arrears, security exceptions and loans guaranteed by insiders.';
+                Image = "Report";
+                RunObject = Report "Insider Lending Return";
+            }
             action("Deposits Returns")
             {
                 ApplicationArea = Basic, Suite;

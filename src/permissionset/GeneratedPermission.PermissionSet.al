@@ -847,6 +847,7 @@ permissionset 50000 GeneratedPermission
         report "Grievance Form"=X,
         report "Guarantor Payment Certificate"=X,
         report "Insider Lending"=X,
+        report "Insider Lending Return"=X,
         report "Insider Lending Report"=X,
         report "Insurance Report"=X,
         report "Journal Approvals"=X,
