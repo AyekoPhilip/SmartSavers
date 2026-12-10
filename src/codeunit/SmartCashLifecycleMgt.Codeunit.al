@@ -176,6 +176,120 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
         exit(false);
     end;
 
+    #region Limit ladder
+
+    // Smart Cash limit ladder: every qualifying member starts at 20,000. Three loans in a row, each for
+    // the member's full limit and cleared on or before the due date (day 30, no rollover), move the limit
+    // up 5,000, to at most 40,000. A late loan (cleared after the due date, rolled over, or still unpaid
+    // past it) drops the member back to 20,000. A loan below the limit that is repaid on time neither
+    // counts nor resets. Months without a loan do not break the run. The member's whole Smart Cash
+    // history counts. The credit score engine still caps the result (deposit multiplier, product maximum).
+
+    procedure LadderStartLimit(): Decimal
+    begin
+        exit(20000);
+    end;
+
+    procedure LadderStep(): Decimal
+    begin
+        exit(5000);
+    end;
+
+    procedure LadderMaxLimit(): Decimal
+    begin
+        exit(40000);
+    end;
+
+    procedure LadderLoansPerStep(): Integer
+    begin
+        exit(3);
+    end;
+
+    /// <summary>
+    /// The member's Smart Cash limit on the ladder. OnTimeRun returns how many qualifying loans in a row
+    /// count toward the next step (0 to LadderLoansPerStep - 1).
+    /// </summary>
+    procedure GetLadderLimit(MemberNo: Code[20]; var OnTimeRun: Integer): Decimal
+    var
+        Loan: Record Loans;
+        Limit: Decimal;
+    begin
+        Limit := LadderStartLimit();
+        OnTimeRun := 0;
+        if MemberNo = '' then
+            exit(Limit);
+
+        Loan.SetCurrentKey("Disbursement Date");
+        Loan.SetRange("Account No.", MemberNo);
+        Loan.SetRange("Product Type", SmartCashProductCode());
+        Loan.SetRange("Approval Status", Loan."Approval Status"::Posted);
+        Loan.SetFilter("Disbursement Date", '<>%1', 0D);
+        if Loan.FindSet() then
+            repeat
+                case LadderLoanResult(Loan) of
+                    LadderLate():
+                        begin
+                            Limit := LadderStartLimit();
+                            OnTimeRun := 0;
+                        end;
+                    LadderOnTime():
+                        if Loan."Approved Amount" >= Limit then begin
+                            OnTimeRun += 1;
+                            if OnTimeRun >= LadderLoansPerStep() then begin
+                                OnTimeRun := 0;
+                                Limit += LadderStep();
+                                if Limit > LadderMaxLimit() then
+                                    Limit := LadderMaxLimit();
+                            end;
+                        end;
+                // LadderPending (running, not yet due): no effect yet.
+                end;
+            until Loan.Next() = 0;
+        exit(Limit);
+    end;
+
+    local procedure LadderOnTime(): Integer
+    begin
+        exit(1);
+    end;
+
+    local procedure LadderLate(): Integer
+    begin
+        exit(2);
+    end;
+
+    local procedure LadderPending(): Integer
+    begin
+        exit(3);
+    end;
+
+    /// <summary>
+    /// On time: cleared on or before the due date (30 days after disbursement) and never rolled over.
+    /// Late: rolled over, cleared after the due date, or still unpaid after it. Pending: running, not yet due.
+    /// </summary>
+    local procedure LadderLoanResult(Loan: Record Loans): Integer
+    var
+        DueDate: Date;
+        ClearedOn: Date;
+    begin
+        DueDate := CalcDate(StrSubstNo('<%1D>', RolloverPeriodDays()), Loan."Disbursement Date");
+        if IsRolledOver(Loan) then
+            exit(LadderLate());
+        Loan.SetRange("Date Filter");
+        Loan.CalcFields("Outstanding Balance");
+        if Loan."Outstanding Balance" > 0 then begin
+            if Today() > DueDate then
+                exit(LadderLate());
+            exit(LadderPending());
+        end;
+        ClearedOn := GetLastPaymentDate(Loan);
+        if (ClearedOn <> 0D) and (ClearedOn <= DueDate) then
+            exit(LadderOnTime());
+        exit(LadderLate());
+    end;
+
+    #endregion
+
     /// <summary>
     /// Date on which the loan rolls over (30 days after disbursement). Returns 0D when it cannot be determined,
     /// or when the loan has already been rolled over (no rollover fee to come).

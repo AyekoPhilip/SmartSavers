@@ -62,6 +62,18 @@ page 51022 "Smart Cash Loan List"
                     BlankZero = true;
                     ApplicationArea = All;
                 }
+                field(LadderLimit; LadderLimit)
+                {
+                    Caption = 'Member Limit Step';
+                    ToolTip = 'Specifies the member''s Smart Cash limit on the ladder (20,000 to 40,000) before the deposit cap. Three loans in a row for the full limit, each cleared by the due date, move it up 5,000; a late loan drops it back to 20,000.';
+                    ApplicationArea = All;
+                }
+                field(LadderProgress; LadderProgress)
+                {
+                    Caption = 'On-time Loans Toward Next Step';
+                    ToolTip = 'Specifies how many of the three on-time, full-limit loans needed for the next step the member has made.';
+                    ApplicationArea = All;
+                }
                 field("Lifecycle Restart Date"; Rec."Lifecycle Restart Date")
                 {
                     Caption = 'Count Restarted On';
@@ -304,6 +316,11 @@ page 51022 "Smart Cash Loan List"
         SmartCashMgt.GetBlacklistStatus(LifecycleLoan, Today, BlacklistStatus, BlacklistStyle);
         if BlacklistStyle = 'Favorable' then
             BlacklistStyle := 'Standard';
+        LadderLimit := SmartCashMgt.GetLadderLimit(Rec."Account No.", LadderRun);
+        if LadderLimit >= SmartCashMgt.LadderMaxLimit() then
+            LadderProgress := TopStepTxt
+        else
+            LadderProgress := StrSubstNo(LadderProgressTxt, LadderRun, SmartCashMgt.LadderLoansPerStep());
     end;
 
     var
@@ -317,6 +334,11 @@ page 51022 "Smart Cash Loan List"
         RecoveryDueDate: Date;
         DaysInArrears: Integer;
         RecoveredFromDeposits: Decimal;
+        LadderLimit: Decimal;
+        LadderRun: Integer;
+        LadderProgress: Text;
+        LadderProgressTxt: Label '%1 of %2', Comment = '%1 = on-time loans so far, %2 = loans needed';
+        TopStepTxt: Label 'Top step';
 
     local procedure StartCatchUp()
     var

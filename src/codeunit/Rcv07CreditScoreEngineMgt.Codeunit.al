@@ -64,6 +64,8 @@ codeunit 90000 "Rcv07 Credit Score Engine Mgt."
         ScoringMgt: Record "Rcv01 Appraisal Score Mgt.";
         noncustomer: Record Member;
         accmgt: Record "Account Banking";
+        SmartCashMgt: Codeunit "Smart Cash Lifecycle Mgt.";
+        LadderRun: Integer;
     begin
 
         CustomerAge := 0;
@@ -509,6 +511,11 @@ codeunit 90000 "Rcv07 Credit Score Engine Mgt."
                                 DscAppScoring."Shares Multiplier" := getcustsharesMultiplier(CustMember."No.", ProdFact."Product ID");
                                 DscAppScoring."Last Approved Loans" := GetPostedfacility(CustMember."No.", ProdFact."Product ID");
 
+                                if ProdFact."Product ID" = SmartCashMgt.SmartCashProductCode() then begin
+                                    // Smart Cash uses its limit ladder (20,000 up to 40,000 in steps of 5,000)
+                                    // instead of the score band and graduation scale. The caps below still apply.
+                                    ScoreAmt := SmartCashMgt.GetLadderLimit(CustMember."No.", LadderRun);
+                                end else
                                 if CustHasLastloanPaidOnTime(CustMember."No.", ProdFact."Product ID") then begin
 
                                     GradScaleMgt.Reset();
