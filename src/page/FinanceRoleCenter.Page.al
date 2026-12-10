@@ -1589,6 +1589,88 @@ page 50133 "Finance Role Center"
                     ApplicationArea = All;
                 }
             }
+            group("Defaulter Management")
+            {
+                Caption = 'Defaulter Management';
+
+                action(DefMgtDefaulterRecovery)
+                {
+                    RunObject = Page "Recovery List";
+                    Caption = 'Defaulter Recovery';
+                    RunPageView = where("Application Source" = const(Manual), "Approval Status" = filter(Open | "Pending Approval"));
+                    ApplicationArea = All;
+                }
+                action(DefMgtApprovedDefaulterRecovery)
+                {
+                    RunObject = Page "Recovery List";
+                    Caption = 'Approved Defaulter Recovery';
+                    RunPageView = where("Approval Status" = filter(Approved));
+                    ApplicationArea = All;
+                }
+                action(DefMgtApplicationList)
+                {
+                    RunObject = Page "Loan Application List";
+                    Caption = 'Application List';
+                    RunPageView = where("Application Type" = filter(Defaulter), "Approval Status" = filter(Posted));
+                    ApplicationArea = All;
+                }
+                action(DefMgtLoanList)
+                {
+                    RunObject = Page "Loan List";
+                    Caption = 'Loan List';
+                    RunPageView = where("Application Type" = filter(Defaulter), "Approval Status" = filter(Approved));
+                    ApplicationArea = All;
+                }
+                action(DefMgtActiveDefaulterLoan)
+                {
+                    RunObject = Page "Loan List";
+                    Caption = 'Active Defaulter Loan';
+                    RunPageView = where("Application Type" = filter(Defaulter), "Approval Status" = filter(Posted));
+                    ApplicationArea = All;
+                }
+                action(DefMgtSmartCashLoans)
+                {
+                    RunObject = Page "Smart Cash Loan List";
+                    Caption = 'Smart Cash Loans';
+                    ToolTip = 'Shows posted Smart Cash loans with their rollover, default, recovery and blacklist status.';
+                    ApplicationArea = All;
+                }
+                action(DefMgtSmartCashLifecycleSetup)
+                {
+                    RunObject = Page "Smart Cash Lifecycle Setup";
+                    Caption = 'Smart Cash Lifecycle Setup';
+                    ToolTip = 'Sets up the daily job queue run and the catch-up for the Smart Cash lifecycle and reminders.';
+                    ApplicationArea = All;
+                }
+                action(DefMgtSmartCashDefaultLifecycle)
+                {
+                    RunObject = Report "Loan Default Lifecycle";
+                    Caption = 'Smart Cash Default Lifecycle';
+                    ToolTip = 'Applies the 30-day rollover interest, the 60-day default penalty and blacklist, and recovers defaulted Smart Cash loans from deposits.';
+                    ApplicationArea = All;
+                }
+                action(DefMgtDeleteSmartCashLifecycle)
+                {
+                    RunObject = Report "Delete Smart Cash Lifecycle";
+                    Caption = 'Delete Smart Cash Lifecycle Entries';
+                    ToolTip = 'Permanently deletes the rollover interest, default penalty and deposit recovery entries with a document no. and posting date, so the lifecycle can be run again with the correct amounts. Administrators only.';
+                    ApplicationArea = All;
+                }
+                action(DefMgtResetSmartCashLifecycle)
+                {
+                    RunObject = Report "Reset Smart Cash Lifecycle";
+                    Caption = 'Reset Smart Cash Loan Default Lifecycle';
+                    ToolTip = 'Deletes the lifecycle postings and clears the loans'' rollover, penalty, default and blacklist dates, so the Loan Default Lifecycle can be redone. Administrators only.';
+                    ApplicationArea = All;
+                }
+                action(DefMgtSmartCashRolloverReminder)
+                {
+                    RunObject = Report "Smart Cash Rollover Reminder";
+                    Caption = 'Smart Cash Rollover Reminder';
+                    ToolTip = 'Sends an SMS to members whose Smart Cash loan rolls over in 1 to 3 days.';
+                    ApplicationArea = All;
+                }
+            }
             group("Group28")
             {
                 Caption = 'Receivables';
