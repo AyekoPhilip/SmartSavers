@@ -217,6 +217,14 @@ page 51047 "Credit Mngt. Role Center"
                 Image = "Report";
                 RunObject = Report "Insurance Report";
             }
+            action(MonthlyLoanInsurance)
+            {
+                ApplicationArea = Basic, Suite;
+                Caption = 'Monthly Loan Insurance Report';
+                ToolTip = 'Downloads an Excel schedule of the loans disbursed in a period, in the format sent to the insurance company.';
+                Image = "Report";
+                RunObject = Report "Monthly Loan Insurance Report";
+            }
             action(DepositInsurance)
             {
                 ApplicationArea = Basic, Suite;
