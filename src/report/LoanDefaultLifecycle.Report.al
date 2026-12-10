@@ -125,11 +125,15 @@ report 50802 "Loan Default Lifecycle"
                                     DepositRecovery := RecoveryDeposit."Balance (LCY)"
                                 else
                                     DepositRecovery := RecoveryAmount;
-                                // Deposit (Account Credit) accounts post to the customer ledger.
+                                // Deposit (Account Credit) accounts post to the customer ledger. A customer cannot be the
+                                // balancing account of another customer (Bal. Account Type must be G/L Account or Bank
+                                // Account), so the recovery is two lines that balance each other in one transaction:
+                                // credit the loan account, debit the deposit account.
                                 AddJournalLine(Enum::"Gen. Journal Account Type"::Customer,
                                     "Loan Account", -DepositRecovery,
-                                    Enum::"Gen. Journal Account Type"::Customer, RecoveryDeposit."No.",
+                                    Enum::"Gen. Journal Account Type"::"G/L Account", '',
                                     Enum::LoanTransactionType::Repayment, StrSubstNo('Deposit recovery - %1', "No."));
+                                AddDepositRecoveryLine(RecoveryDeposit."No.", DepositRecovery, StrSubstNo('Deposit recovery - %1', "No."));
                                 RecoveryAmount -= DepositRecovery;
                                 TotalRecovered += DepositRecovery;
                                 LoanRecovered += DepositRecovery;
@@ -298,6 +302,25 @@ report 50802 "Loan Default Lifecycle"
             TransactionType, Loan."No.", Loan."Group Code", '',
             Enum::"Gen. Journal Document Type"::" ", Loan."Currency Code",
             Enum::"Gen. Journal Document Type"::" ");
+    end;
+
+    /// <summary>
+    /// Debit side of a deposit recovery: the member's deposit account, with no balancing account.
+    /// It carries the loan no. like the loan-account line, so the delete and reset reports see the whole
+    /// recovery as one lifecycle transaction. The loan no. is assigned, not validated: its table relation
+    /// only accepts the loan's own loan account.
+    /// </summary>
+    local procedure AddDepositRecoveryLine(DepositAccountNo: Code[20]; Amount: Decimal; Description: Text[100])
+    var
+        DepositLine: Record "Gen. Journal Line";
+    begin
+        AddJournalLine(Enum::"Gen. Journal Account Type"::Customer, DepositAccountNo, Amount,
+            Enum::"Gen. Journal Account Type"::"G/L Account", '',
+            Enum::LoanTransactionType::Repayment, Description);
+        if DepositLine.Get(JournalTemplate, JournalBatch, LineNo) then begin
+            DepositLine."Loan No." := Loan."No.";
+            DepositLine.Modify();
+        end;
     end;
 
     local procedure RecoveryAlreadyPosted(LoanNo: Code[20]): Boolean
