@@ -3379,6 +3379,7 @@ codeunit 50042 "Periodic Activities Mgt."
         PFact: Record "Product Factory";
         LoanApplic: Record "Loan Application";
         LoanApp: Record "Loan Application";
+        GuarantorMember: Record Member;
     begin
 
         PFact.Reset();
@@ -3388,6 +3389,10 @@ codeunit 50042 "Periodic Activities Mgt."
 
             LoanApplic.Init();
             LoanApplic.Validate("Application Type", LoanApplic."Application Type"::Defaulter);
+            // "Account No." only accepts an active member of the application's own branch
+            // (Global Dimension 1 Code), which is still blank on a new record. Take the guarantor's branch first.
+            if GuarantorMember.Get(AccountNo) then
+                LoanApplic."Global Dimension 1 Code" := GuarantorMember."Global Dimension 1 Code";
             LoanApplic.Validate("Account No.", AccountNo);
             LoanApplic.Validate("Product Type", PFact."Product ID");
             LoanApplic.Validate("Requested Amount", RequestedAmt);

@@ -662,35 +662,35 @@ table 50390 "Loans"
         }
         field(50087; "Last Pay Date"; Date)
         {
-            CalcFormula = max("Detailed Cust. Ledg. Entry"."Posting Date" where("Loan No." = field("No."), "Posting Date" = field("Date Filter")));
+            CalcFormula = max("Detailed Cust. Ledg. Entry"."Posting Date" where("Customer No." = field("Loan Account"), "Loan No." = field("No."), "Posting Date" = field("Date Filter")));
             Editable = false;
             FieldClass = FlowField;
             Caption = 'Last Pay Date';
         }
         field(50088; "Outstanding Interest"; Decimal)
         {
-            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Loan No." = field("No."), "Transaction Type" = filter("Interest Due" | "Interest Paid"), "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
+            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Customer No." = field("Loan Account"), "Loan No." = field("No."), "Transaction Type" = filter("Interest Due" | "Interest Paid"), "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
             Editable = false;
             FieldClass = FlowField;
             Caption = 'Outstanding Interest';
         }
         field(50089; "Outstanding Bill"; Decimal)
         {
-            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Loan No." = field("No."), "Transaction Type" = filter("Penalty Due" | "Penalty Paid"), "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
+            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Customer No." = field("Loan Account"), "Loan No." = field("No."), "Transaction Type" = filter("Penalty Due" | "Penalty Paid"), "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
             Editable = false;
             FieldClass = FlowField;
             Caption = 'Outstanding Bill';
         }
         field(50090; "Outstanding Insurance"; Decimal)
         {
-            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Loan No." = field("No."), "Transaction Type" = filter("Insurance Due" | "Insurance Paid"), "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
+            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Customer No." = field("Loan Account"), "Loan No." = field("No."), "Transaction Type" = filter("Insurance Due" | "Insurance Paid"), "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
             Editable = false;
             FieldClass = FlowField;
             Caption = 'Outstanding Insurance';
         }
         field(50091; "Outstanding Principal"; Decimal)
         {
-            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Loan No." = field("No."), "Transaction Type" = filter(Loan | Repayment),
+            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Customer No." = field("Loan Account"), "Loan No." = field("No."), "Transaction Type" = filter(Loan | Repayment),
              "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
             Editable = false;
             FieldClass = FlowField;
@@ -703,7 +703,7 @@ table 50390 "Loans"
         }
         field(50093; "Outstanding Balance"; Decimal)
         {
-            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Loan No." = field("No."), "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
+            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Customer No." = field("Loan Account"), "Loan No." = field("No."), "Entry Type" = filter("Initial Entry"), "Posting Date" = field("Date Filter")));
             Editable = false;
             FieldClass = FlowField;
             Caption = 'Outstanding Balance';
@@ -1134,7 +1134,7 @@ table 50390 "Loans"
         }
         field(50144; "Amount Paid"; Decimal)
         {
-            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Loan No." = field("No."), "Amount (LCY)" = filter(< 0), "Posting Date" = field("Date Filter")));
+            CalcFormula = sum("Detailed Cust. Ledg. Entry"."Amount (LCY)" where("Customer No." = field("Loan Account"), "Loan No." = field("No."), "Amount (LCY)" = filter(< 0), "Posting Date" = field("Date Filter")));
             Editable = false;
             FieldClass = FlowField;
             Caption = 'Amount Paid';

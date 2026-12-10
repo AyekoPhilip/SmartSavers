@@ -48,13 +48,17 @@ report 50208 "Insider Lending"
             { }
             trigger OnPreDataItem()
             begin
-
-                Dfilter := '..' + Format(CalcDate('-1D', StartDate));
-                Lfilter := Format(StartDate) + '..';
+                if StartDate = 0D then
+                    Error('Enter the As At date.');
+                // A. New loans: disbursed in the month of the As At date, up to the As At date.
+                // B. Previously granted: disbursed before that month.
+                // Balances are as at the As At date (Date Filter), not today.
+                MonthStart := CalcDate('<-CM>', StartDate);
 
                 Loans.Reset();
+                Loans.SetRange("Date Filter", 0D, StartDate);
                 Loans.SetFilter("Outstanding Balance", '>0');
-                Loans.SetFilter("Disbursement Date", Lfilter);
+                Loans.SetRange("Disbursement Date", MonthStart, StartDate);
                 if Loans.FindSet() then begin
                     repeat
 
@@ -85,8 +89,9 @@ report 50208 "Insider Lending"
 
 
                 Loans.Reset();
+                Loans.SetRange("Date Filter", 0D, StartDate);
                 Loans.SetFilter("Outstanding Balance", '>0');
-                Loans.SetFilter("Disbursement Date", Dfilter);
+                Loans.SetRange("Disbursement Date", 0D, MonthStart - 1);
                 if Loans.FindSet() then begin
                     repeat
                         MemberCust.Reset();
@@ -112,6 +117,9 @@ report 50208 "Insider Lending"
                         end;
                     until Loans.Next() = 0;
                 end;
+
+                // The printed Outstanding Balance column is a FlowField: limit it to the As At date too.
+                LoansCategorization.SetRange("Date Filter", 0D, StartDate);
             end;
 
             trigger OnAfterGetRecord()
@@ -127,7 +135,7 @@ report 50208 "Insider Lending"
 
                     SavingsAccounts.Reset();
                     SavingsAccounts.SetRange("Member No.", "Account No.");
-                    SavingsAccounts.SetRange(SavingsAccounts."Date Filter", 0D, CalcDate('-1D', StartDate));
+                    SavingsAccounts.SetRange(SavingsAccounts."Date Filter", 0D, StartDate);
                     SavingsAccounts.SetRange("Account Category", SavingsAccounts."Account Category"::"Shares Deposit");
                     if SavingsAccounts.FindFirst() then
                         SavingsAccounts.CalcFields("Balance (LCY)");
@@ -198,8 +206,7 @@ report 50208 "Insider Lending"
         AmountGuaranteed: Decimal;
         Loans: Record "Loans Categorization";
         Ploan: Record "Loans (Reporting)";
-        Dfilter: Text[50];
-        Lfilter: Text[50];
+        MonthStart: Date;
 
 
         EndDate: Date;

@@ -44,6 +44,10 @@ page 50981 "Member Category"
                 {
                     ApplicationArea = All;
                 }
+                field(Insider; Rec.Insider)
+                {
+                    ApplicationArea = All;
+                }
             }
         }
         area(factboxes)

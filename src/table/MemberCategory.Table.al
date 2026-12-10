@@ -84,6 +84,12 @@ table 50384 "Member Category"
         {
             DataClassification = CustomerContent;
         }
+        field(50024; "Insider"; Boolean)
+        {
+            Caption = 'Insider';
+            ToolTip = 'Members in this category (board, supervisory committee, staff) are insiders for SASRA insider lending returns.';
+            DataClassification = CustomerContent;
+        }
     }
 
     keys
