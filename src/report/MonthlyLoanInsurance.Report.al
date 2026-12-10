@@ -6,7 +6,7 @@ using System.IO;
 /// <summary>
 /// Schedule of the loans issued in a period (normally one month), in the layout the insurance
 /// company asks for: member, ID, date of birth, original amount and term, issue date, outstanding
-/// balance and remaining months at the end date, and the member's deposits (DEPCON savings).
+/// balance and remaining months at the end date, and the member's deposits (DEPCON / Shares Deposit accounts).
 /// Prints with the RDLC layout and can also download the same schedule as an Excel workbook.
 /// </summary>
 report 90033 "Monthly Loan Insurance Report"
@@ -215,20 +215,24 @@ report 90033 "Monthly Loan Insurance Report"
         exit(RepaymentSchedule.Count());
     end;
 
-    // Balance of the member's deposit contribution savings accounts (product DEPCON) as at the end date.
+    // Balance of the member's deposit contribution accounts as at the end date. Deposits are BOSA
+    // accounts held in Account Credit (not Account Banking): product DEPCON or category Shares Deposit.
     local procedure MemberDeposits(MemberNo: Code[20]): Decimal
     var
-        AccountBanking: Record "Account Banking";
+        AccountCredit: Record "Account Credit";
         Total: Decimal;
     begin
-        AccountBanking.SetRange("Member No.", MemberNo);
-        AccountBanking.SetRange("Product Type", DepositProductTok);
-        AccountBanking.SetRange("Date Filter", 0D, EndDate);
-        if AccountBanking.FindSet() then
+        AccountCredit.SetRange("Member No.", MemberNo);
+        AccountCredit.SetRange("Date Filter", 0D, EndDate);
+        if AccountCredit.FindSet() then
             repeat
-                AccountBanking.CalcFields("Balance (LCY)");
-                Total += AccountBanking."Balance (LCY)";
-            until AccountBanking.Next() = 0;
+                if (AccountCredit."Product Type" = 'DEPCON') or
+                   (AccountCredit."Account Category" = AccountCredit."Account Category"::"Shares Deposit")
+                then begin
+                    AccountCredit.CalcFields("Balance (LCY)");
+                    Total += AccountCredit."Balance (LCY)";
+                end;
+            until AccountCredit.Next() = 0;
         exit(Total);
     end;
 
