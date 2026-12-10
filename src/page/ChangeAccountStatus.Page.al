@@ -29,6 +29,12 @@ page 50875 "Change Account Status"
                     Editable = false;
                     ApplicationArea = All;
                 }
+                field(CurrentBlocked; CurrentBlocked)
+                {
+                    Caption = 'Current Blocked';
+                    Editable = false;
+                    ApplicationArea = All;
+                }
             }
             group(Change)
             {
@@ -38,6 +44,22 @@ page 50875 "Change Account Status"
                     Caption = 'New Status';
                     ToolTip = 'Specifies the status to give the account.';
                     ShowMandatory = true;
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        case NewStatus of
+                            NewStatus::Active:
+                                NewBlocked := NewBlocked::" ";
+                            NewStatus::Withdrawn:
+                                NewBlocked := NewBlocked::All;
+                        end;
+                    end;
+                }
+                field(NewBlocked; NewBlocked)
+                {
+                    Caption = 'Blocked';
+                    ToolTip = 'Specifies how the account is blocked after the change. Active clears it and Withdrawn sets it to All; you can still change it.';
                     ApplicationArea = All;
                 }
                 field(Reason; Reason)
@@ -57,6 +79,8 @@ page 50875 "Change Account Status"
         AccountName: Text[150];
         CurrentStatus: Enum "MemberStatus";
         NewStatus: Enum "MemberStatus";
+        CurrentBlocked: Enum "Vendor Blocked";
+        NewBlocked: Enum "Vendor Blocked";
         Reason: Text[250];
 
     procedure SetAccount(AccountBanking: Record "Account Banking")
@@ -65,6 +89,8 @@ page 50875 "Change Account Status"
         AccountName := AccountBanking.Name;
         CurrentStatus := AccountBanking.Status;
         NewStatus := AccountBanking.Status;
+        CurrentBlocked := AccountBanking.Blocked;
+        NewBlocked := AccountBanking.Blocked;
     end;
 
     procedure SetCreditAccount(AccountCredit: Record "Account Credit")
@@ -73,11 +99,18 @@ page 50875 "Change Account Status"
         AccountName := AccountCredit.Name;
         CurrentStatus := AccountCredit.Status;
         NewStatus := AccountCredit.Status;
+        CurrentBlocked := AccountCredit.Blocked;
+        NewBlocked := AccountCredit.Blocked;
     end;
 
     procedure GetNewStatus(): Enum "MemberStatus"
     begin
         exit(NewStatus);
+    end;
+
+    procedure GetNewBlocked(): Enum "Vendor Blocked"
+    begin
+        exit(NewBlocked);
     end;
 
     procedure GetReason(): Text[250]

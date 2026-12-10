@@ -467,7 +467,7 @@ page 50809 "Savings Account Card"
                     ChangeStatusDialog.SetAccount(AccountBanking);
                     if ChangeStatusDialog.RunModal() <> Action::OK then
                         exit;
-                    StatusChangeEntry.ChangeStatus(AccountBanking, ChangeStatusDialog.GetNewStatus(), ChangeStatusDialog.GetReason());
+                    StatusChangeEntry.ChangeStatus(AccountBanking, ChangeStatusDialog.GetNewStatus(), ChangeStatusDialog.GetNewBlocked(), ChangeStatusDialog.GetReason());
                     CurrPage.Update(false);
                     Message(StatusChangedMsg, AccountBanking."No.", AccountBanking.Status);
                 end;

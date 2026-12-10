@@ -55,6 +55,14 @@ table 50801 "Account Status Change Entry"
             OptionMembers = Savings,Credit;
             OptionCaption = 'Savings,Credit';
         }
+        field(11; "Old Blocked"; Enum "Vendor Blocked")
+        {
+            Caption = 'Old Blocked';
+        }
+        field(12; "New Blocked"; Enum "Vendor Blocked")
+        {
+            Caption = 'New Blocked';
+        }
     }
 
     keys
@@ -94,29 +102,31 @@ table 50801 "Account Status Change Entry"
     /// <summary>
     /// Changes a savings account's status and logs who changed it, when and why.
     /// </summary>
-    procedure ChangeStatus(var AccountBanking: Record "Account Banking"; NewStatus: Enum "MemberStatus"; NewReason: Text[250])
+    procedure ChangeStatus(var AccountBanking: Record "Account Banking"; NewStatus: Enum "MemberStatus"; NewBlocked: Enum "Vendor Blocked"; NewReason: Text[250])
     begin
         AccountBanking.CalcFields(Balance);
         CheckChange(AccountBanking."No.", AccountBanking.Status, NewStatus, NewReason, AccountBanking.Balance);
         LogChange("Account Type"::Savings, AccountBanking."No.", AccountBanking.Name, AccountBanking."Member No.",
-            AccountBanking.Status, NewStatus, NewReason);
+            AccountBanking.Status, NewStatus, AccountBanking.Blocked, NewBlocked, NewReason);
 
         AccountBanking.Status := NewStatus;
+        AccountBanking.Blocked := NewBlocked;
         AccountBanking.Modify(true);
     end;
 
     /// <summary>
     /// Changes a credit account's status and logs who changed it, when and why.
     /// </summary>
-    procedure ChangeCreditStatus(var AccountCredit: Record "Account Credit"; NewStatus: Enum "MemberStatus"; NewReason: Text[250])
+    procedure ChangeCreditStatus(var AccountCredit: Record "Account Credit"; NewStatus: Enum "MemberStatus"; NewBlocked: Enum "Vendor Blocked"; NewReason: Text[250])
     begin
         AccountCredit.SetRange("Date Filter");
         AccountCredit.CalcFields("Balance (LCY)");
         CheckChange(AccountCredit."No.", AccountCredit.Status, NewStatus, NewReason, AccountCredit."Balance (LCY)");
         LogChange("Account Type"::Credit, AccountCredit."No.", AccountCredit.Name, AccountCredit."Member No.",
-            AccountCredit.Status, NewStatus, NewReason);
+            AccountCredit.Status, NewStatus, AccountCredit.Blocked, NewBlocked, NewReason);
 
         AccountCredit.Status := NewStatus;
+        AccountCredit.Blocked := NewBlocked;
         AccountCredit.Modify(true);
     end;
 
@@ -132,7 +142,7 @@ table 50801 "Account Status Change Entry"
             Error(BalanceNotZeroErr, AccountNo, Balance);
     end;
 
-    local procedure LogChange(AccountType: Option; AccountNo: Code[20]; AccountName: Text[150]; MemberNo: Code[20]; OldStatus: Enum "MemberStatus"; NewStatus: Enum "MemberStatus"; NewReason: Text[250])
+    local procedure LogChange(AccountType: Option; AccountNo: Code[20]; AccountName: Text[150]; MemberNo: Code[20]; OldStatus: Enum "MemberStatus"; NewStatus: Enum "MemberStatus"; OldBlocked: Enum "Vendor Blocked"; NewBlocked: Enum "Vendor Blocked"; NewReason: Text[250])
     var
         Entry: Record "Account Status Change Entry";
     begin
@@ -143,6 +153,8 @@ table 50801 "Account Status Change Entry"
         Entry."Member No." := MemberNo;
         Entry."Old Status" := OldStatus;
         Entry."New Status" := NewStatus;
+        Entry."Old Blocked" := OldBlocked;
+        Entry."New Blocked" := NewBlocked;
         Entry.Reason := NewReason;
         Entry."Changed By" := CopyStr(UserId(), 1, MaxStrLen(Entry."Changed By"));
         Entry."Changed At" := CurrentDateTime();

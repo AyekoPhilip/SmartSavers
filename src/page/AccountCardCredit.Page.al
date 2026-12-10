@@ -277,7 +277,7 @@ page 51006 "Account Card Credit"
                     ChangeStatusDialog.SetCreditAccount(AccountCredit);
                     if ChangeStatusDialog.RunModal() <> Action::OK then
                         exit;
-                    StatusChangeEntry.ChangeCreditStatus(AccountCredit, ChangeStatusDialog.GetNewStatus(), ChangeStatusDialog.GetReason());
+                    StatusChangeEntry.ChangeCreditStatus(AccountCredit, ChangeStatusDialog.GetNewStatus(), ChangeStatusDialog.GetNewBlocked(), ChangeStatusDialog.GetReason());
                     CurrPage.Update(false);
                     Message(StatusChangedMsg, AccountCredit."No.", AccountCredit.Status);
                 end;

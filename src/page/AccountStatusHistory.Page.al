@@ -46,6 +46,16 @@ page 50876 "Account Status History"
                 {
                     ApplicationArea = All;
                 }
+                field("Old Blocked"; Rec."Old Blocked")
+                {
+                    ToolTip = 'Specifies how the account was blocked before the change.';
+                    ApplicationArea = All;
+                }
+                field("New Blocked"; Rec."New Blocked")
+                {
+                    ToolTip = 'Specifies how the account is blocked after the change.';
+                    ApplicationArea = All;
+                }
                 field(Reason; Rec.Reason)
                 {
                     ApplicationArea = All;
