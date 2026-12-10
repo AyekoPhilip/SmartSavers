@@ -1,13 +1,16 @@
 codeunit 50800 "Smart Cash Lifecycle Scheduler"
 {
-    // Runs the Smart Cash lifecycle and rollover reminders once a day, from the job queue or as a catch-up.
+    // Runs the Smart Cash lifecycle and rollover reminders once a day, and the loan offer SMS every
+    // "Loan Offer Interval (Days)" days, from the job queue or as a catch-up.
     //
-    // * Job queue: two recurring entries (lifecycle, reminders) run codeunit "Smart Cash Lifecycle Job".
+    // * Job queue: three recurring daily entries (lifecycle, reminders, loan offers) run codeunit
+    //   "Smart Cash Lifecycle Job". The loan offer entry runs daily but only sends when the interval is up.
     //   They run as the user who set them to Ready, so create them while signed in as the service account.
     // * Catch-up: a staff login or opening the Smart Cash Loans list starts a background task when today's
     //   run is missing. It never runs while the user waits, never shows an error, and never re-arms the
     //   job queue entries (that would make them run as the staff member).
-    // * Each job runs at most once a day, and never twice at the same time ("... Running Since" marker).
+    // * Each job runs at most once a day (loan offers at most once per interval), and never twice at
+    //   the same time ("... Running Since" marker).
     //
     // Codeunit.Run(Codeunit::"Smart Cash Lifecycle Scheduler", IntegerRec) starts a catch-up with
     // IntegerRec.Number = the trigger (CatchUpFromLogin / CatchUpFromListOpen). Callers ignore the result.
@@ -23,15 +26,18 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
         JobReminderTok: Label 'REMINDER', Locked = true;
         JobRunLifecycleTok: Label 'RUN-LIFECYCLE', Locked = true;
         JobRunReminderTok: Label 'RUN-REMINDER', Locked = true;
+        JobLoanOfferTok: Label 'LOANOFFER', Locked = true;
+        JobRunLoanOfferTok: Label 'RUN-LOANOFFER', Locked = true;
         JobCategoryTok: Label 'SMARTCASH', Locked = true;
         JobCategoryDescTxt: Label 'Smart Cash lifecycle';
         LifecycleJobDescTxt: Label 'Smart Cash default lifecycle (rollover, penalty, recovery)';
         ReminderJobDescTxt: Label 'Smart Cash rollover reminder SMS';
+        LoanOfferJobDescTxt: Label 'Smart Cash loan offer SMS';
         LoginTriggerTxt: Label 'Login';
         ListOpenTriggerTxt: Label 'Smart Cash list opened';
         ManualTriggerTxt: Label 'Manual';
         NoTemplateUserErr: Label 'Enter the Posting Template User ID on the Smart Cash Lifecycle Setup page before the lifecycle can run unattended.';
-        UnknownJobErr: Label 'Unknown Smart Cash job parameter "%1". Use LIFECYCLE or REMINDER.', Comment = '%1 = parameter string';
+        UnknownJobErr: Label 'Unknown Smart Cash job parameter "%1". Use LIFECYCLE, REMINDER or LOANOFFER.', Comment = '%1 = parameter string';
         StaleRunMinutes: Integer;
 
     procedure CatchUpFromLogin(): Integer
@@ -52,6 +58,11 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
     procedure JobParameterReminder(): Text[250]
     begin
         exit(JobReminderTok);
+    end;
+
+    procedure JobParameterLoanOffer(): Text[250]
+    begin
+        exit(JobLoanOfferTok);
     end;
 
     #region Catch-up trigger
@@ -123,7 +134,7 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
 
     local procedure IsAnythingDue(Setup: Record "Smart Cash Lifecycle Setup"): Boolean
     begin
-        exit(IsLifecycleDue(Setup, true) or IsReminderDue(Setup, true));
+        exit(IsLifecycleDue(Setup, true) or IsReminderDue(Setup, true) or IsLoanOfferDue(Setup, true));
     end;
 
     local procedure CatchUpStartedRecently(Setup: Record "Smart Cash Lifecycle Setup"): Boolean
@@ -149,17 +160,23 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
     var
         LifecycleError: Text;
         ReminderError: Text;
+        LoanOfferError: Text;
         LifecycleOk: Boolean;
         ReminderOk: Boolean;
+        LoanOfferOk: Boolean;
     begin
         LifecycleOk := RunLifecycle(true, LifecycleError);
         ReminderOk := RunReminders(true, ReminderError);
-        if LifecycleOk and ReminderOk then
+        LoanOfferOk := RunLoanOffers(true, LoanOfferError);
+        if LifecycleOk and ReminderOk and LoanOfferOk then
             exit(true);
         if LifecycleError <> '' then
             RecordCatchUpError(LifecycleError)
         else
-            RecordCatchUpError(ReminderError);
+            if ReminderError <> '' then
+                RecordCatchUpError(ReminderError)
+            else
+                RecordCatchUpError(LoanOfferError);
         exit(false);
     end;
 
@@ -246,6 +263,44 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
     end;
 
     /// <summary>
+    /// Sends the loan offer SMS when the interval since the last run is up. Same return rules as RunLifecycle.
+    /// </summary>
+    procedure RunLoanOffers(RespectStartTime: Boolean; var ErrorText: Text): Boolean
+    var
+        Setup: Record "Smart Cash Lifecycle Setup";
+        TempJobQueueEntry: Record "Job Queue Entry" temporary;
+        Success: Boolean;
+    begin
+        ErrorText := '';
+        Setup.LockTable();
+        if not Setup.Get() then
+            exit(true);
+        if not IsLoanOfferDue(Setup, RespectStartTime) then
+            exit(true);
+        Setup."Loan Offer Running Since" := CurrentDateTime();
+        Setup.Modify();
+        Commit();
+
+        ClearLastError();
+        TempJobQueueEntry."Parameter String" := JobRunLoanOfferTok;
+        Success := Codeunit.Run(Codeunit::"Smart Cash Lifecycle Job", TempJobQueueEntry);
+        if not Success then
+            ErrorText := GetLastErrorText();
+
+        Setup.LockTable();
+        Setup.Get();
+        Setup."Loan Offer Running Since" := 0DT;
+        if Success then begin
+            Setup."Last Loan Offer Run Date" := Today();
+            Setup."Last Loan Offer Run At" := CurrentDateTime();
+            Setup."Last Loan Offer Run By" := CopyStr(UserId(), 1, MaxStrLen(Setup."Last Loan Offer Run By"));
+        end;
+        Setup.Modify();
+        Commit();
+        exit(Success);
+    end;
+
+    /// <summary>
     /// Called by "Smart Cash Lifecycle Job" inside its own transaction. Not for direct use.
     /// </summary>
     internal procedure ExecuteJob(JobParameter: Text)
@@ -253,6 +308,7 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
         Setup: Record "Smart Cash Lifecycle Setup";
         LifecycleReport: Report "Loan Default Lifecycle";
         ReminderReport: Report "Smart Cash Rollover Reminder";
+        LoanOfferReport: Report "Smart Cash Loan Offer SMS";
         ErrorText: Text;
     begin
         case UpperCase(JobParameter) of
@@ -261,6 +317,9 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
                     Error(ErrorText);
             JobReminderTok:
                 if not RunReminders(false, ErrorText) then
+                    Error(ErrorText);
+            JobLoanOfferTok:
+                if not RunLoanOffers(false, ErrorText) then
                     Error(ErrorText);
             JobRunLifecycleTok:
                 begin
@@ -273,6 +332,11 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
                 begin
                     ReminderReport.UseRequestPage(false);
                     ReminderReport.Run();
+                end;
+            JobRunLoanOfferTok:
+                begin
+                    LoanOfferReport.UseRequestPage(false);
+                    LoanOfferReport.Run();
                 end;
             else
                 Error(UnknownJobErr, JobParameter);
@@ -299,6 +363,36 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
         if RespectStartTime and (Time() < Setup."Reminder Start Time") then
             exit(false);
         exit(true);
+    end;
+
+    procedure IsLoanOfferDue(Setup: Record "Smart Cash Lifecycle Setup"; RespectStartTime: Boolean): Boolean
+    begin
+        if not Setup."Send Loan Offer SMS" then
+            exit(false);
+        if Setup."Last Loan Offer Run Date" >= Today() then
+            exit(false);
+        if (Setup."Last Loan Offer Run Date" <> 0D) and (Setup."Loan Offer Interval (Days)" > 0) then
+            if Today() < Setup."Last Loan Offer Run Date" + Setup."Loan Offer Interval (Days)" then
+                exit(false);
+        if IsRunning(Setup."Loan Offer Running Since") then
+            exit(false);
+        if RespectStartTime and (Time() < Setup."Loan Offer Start Time") then
+            exit(false);
+        exit(true);
+    end;
+
+    /// <summary>
+    /// The day the next loan offer run is due; 0D when loan offers are switched off.
+    /// </summary>
+    procedure NextLoanOfferDate(Setup: Record "Smart Cash Lifecycle Setup"): Date
+    begin
+        if not Setup."Send Loan Offer SMS" then
+            exit(0D);
+        if Setup."Last Loan Offer Run Date" = 0D then
+            exit(Today());
+        if Setup."Last Loan Offer Run Date" + Setup."Loan Offer Interval (Days)" < Today() then
+            exit(Today());
+        exit(Setup."Last Loan Offer Run Date" + Setup."Loan Offer Interval (Days)");
     end;
 
     local procedure IsRunning(RunningSince: DateTime): Boolean
@@ -331,6 +425,7 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
         Setup: Record "Smart Cash Lifecycle Setup";
         LifecycleError: Text;
         ReminderError: Text;
+        LoanOfferError: Text;
     begin
         Setup.GetSetup();
         Setup."Last Catch-up Started At" := CurrentDateTime();
@@ -340,10 +435,14 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
         Commit();
         RunLifecycle(false, LifecycleError);
         RunReminders(false, ReminderError);
+        RunLoanOffers(false, LoanOfferError);
         if LifecycleError <> '' then
             ResultText := LifecycleError
         else
-            ResultText := ReminderError;
+            if ReminderError <> '' then
+                ResultText := ReminderError
+            else
+                ResultText := LoanOfferError;
         if ResultText <> '' then begin
             RecordCatchUpError(ResultText);
             Commit();
@@ -355,7 +454,7 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
     #region Job queue entries
 
     /// <summary>
-    /// Creates (or updates) the two daily job queue entries and sets them to Ready.
+    /// Creates (or updates) the daily job queue entries and sets them to Ready.
     /// They will run as the current user.
     /// </summary>
     procedure CreateOrUpdateJobQueueEntries()
@@ -370,6 +469,12 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
             CreateOrUpdateJobQueueEntry(Setup."Lifecycle Job Queue Entry ID", JobLifecycleTok, LifecycleJobDescTxt, Setup."Lifecycle Start Time");
         Setup."Reminder Job Queue Entry ID" :=
             CreateOrUpdateJobQueueEntry(Setup."Reminder Job Queue Entry ID", JobReminderTok, ReminderJobDescTxt, Setup."Reminder Start Time");
+        if Setup."Send Loan Offer SMS" then begin
+            if Setup.InitLoanOfferDefaults() then;
+            Setup."Loan Offer Job Queue Entry ID" :=
+                CreateOrUpdateJobQueueEntry(Setup."Loan Offer Job Queue Entry ID", JobLoanOfferTok, LoanOfferJobDescTxt, Setup."Loan Offer Start Time");
+        end else
+            HoldJobQueueEntry(Setup."Loan Offer Job Queue Entry ID");
         Setup.Modify();
     end;
 
@@ -426,6 +531,16 @@ codeunit 50800 "Smart Cash Lifecycle Scheduler"
 
         Codeunit.Run(Codeunit::"Job Queue - Enqueue", JobQueueEntry);
         exit(JobQueueEntry.ID);
+    end;
+
+    local procedure HoldJobQueueEntry(EntryId: Guid)
+    var
+        JobQueueEntry: Record "Job Queue Entry";
+    begin
+        if IsNullGuid(EntryId) or not JobQueueEntry.Get(EntryId) then
+            exit;
+        if JobQueueEntry.Status <> JobQueueEntry.Status::"On Hold" then
+            JobQueueEntry.SetStatus(JobQueueEntry.Status::"On Hold");
     end;
 
     local procedure EnsureJobQueueCategory()

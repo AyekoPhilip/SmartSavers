@@ -117,4 +117,8 @@ enum 50053 "NotifSourceType"
     {
         Caption = 'Loan Rollover Reminder';
     }
+    value(29; "Smart Cash Loan Offer")
+    {
+        Caption = 'Smart Cash Loan Offer';
+    }
 }

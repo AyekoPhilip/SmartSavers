@@ -69,6 +69,46 @@ page 50837 "Smart Cash Lifecycle Setup"
                     end;
                 }
             }
+            group(LoanOffer)
+            {
+                Caption = 'Loan Offer SMS';
+                field("Send Loan Offer SMS"; Rec."Send Loan Offer SMS")
+                {
+                    ApplicationArea = All;
+                }
+                field("Loan Offer Interval (Days)"; Rec."Loan Offer Interval (Days)")
+                {
+                    ApplicationArea = All;
+                }
+                field("Loan Offer Start Time"; Rec."Loan Offer Start Time")
+                {
+                    ApplicationArea = All;
+                }
+                field("Loan Offer SMS Text"; Rec."Loan Offer SMS Text")
+                {
+                    ApplicationArea = All;
+                    MultiLine = true;
+                }
+                field(NextLoanOfferDate; NextLoanOfferDate)
+                {
+                    Caption = 'Next Loan Offer Run';
+                    ToolTip = 'Specifies the day the loan offer SMS are next due, at the start time. Blank when loan offers are switched off.';
+                    Editable = false;
+                    ApplicationArea = All;
+                }
+                field(LoanOfferJobStatus; LoanOfferJobStatus)
+                {
+                    Caption = 'Loan Offer Job';
+                    ToolTip = 'Specifies the status of the loan offer job queue entry, the user it runs as and its next check. It checks daily and sends only when the interval is up.';
+                    Editable = false;
+                    ApplicationArea = All;
+
+                    trigger OnDrillDown()
+                    begin
+                        ShowJobQueueEntries();
+                    end;
+                }
+            }
             group(CatchUp)
             {
                 Caption = 'Catch-up';
@@ -131,6 +171,26 @@ page 50837 "Smart Cash Lifecycle Setup"
                     ToolTip = 'Specifies when the reminder run in progress started. Blank when nothing is running.';
                     ApplicationArea = All;
                 }
+                field("Last Loan Offer Run Date"; Rec."Last Loan Offer Run Date")
+                {
+                    ToolTip = 'Specifies the last day loan offer SMS were sent successfully.';
+                    ApplicationArea = All;
+                }
+                field("Last Loan Offer Run At"; Rec."Last Loan Offer Run At")
+                {
+                    ToolTip = 'Specifies when loan offer SMS were last sent successfully.';
+                    ApplicationArea = All;
+                }
+                field("Last Loan Offer Run By"; Rec."Last Loan Offer Run By")
+                {
+                    ToolTip = 'Specifies the user the last successful loan offer run ran as.';
+                    ApplicationArea = All;
+                }
+                field("Loan Offer Running Since"; Rec."Loan Offer Running Since")
+                {
+                    ToolTip = 'Specifies when the loan offer run in progress started. Blank when nothing is running.';
+                    ApplicationArea = All;
+                }
                 field("Last Catch-up Started At"; Rec."Last Catch-up Started At")
                 {
                     ToolTip = 'Specifies when a catch-up was last started.';
@@ -168,7 +228,7 @@ page 50837 "Smart Cash Lifecycle Setup"
             action(CreateJobQueueEntries)
             {
                 Caption = 'Create / Update Job Queue Entries';
-                ToolTip = 'Creates the daily lifecycle and reminder job queue entries (or updates them to the times above) and sets them to Ready. They run as you, so do this while signed in as the service account.';
+                ToolTip = 'Creates the daily lifecycle, reminder and loan offer job queue entries (or updates them to the times above) and sets them to Ready. They run as you, so do this while signed in as the service account. With Send Loan Offer SMS off, the loan offer entry is put on hold.';
                 Image = CreateDocument;
                 ApplicationArea = All;
 
@@ -187,7 +247,7 @@ page 50837 "Smart Cash Lifecycle Setup"
             action(RunMissedJobs)
             {
                 Caption = 'Run Missed Jobs Now';
-                ToolTip = 'Runs today''s lifecycle and reminders now, in this session, if they have not run yet today.';
+                ToolTip = 'Runs today''s lifecycle and reminders now, in this session, if they have not run yet today, and the loan offer SMS if they are due.';
                 Image = Start;
                 ApplicationArea = All;
 
@@ -252,6 +312,14 @@ page 50837 "Smart Cash Lifecycle Setup"
                     Page.Run(Page::"Job Queue Log Entries", JobQueueLogEntry);
                 end;
             }
+            action(LoanOfferReport)
+            {
+                Caption = 'Send Loan Offer SMS';
+                ToolTip = 'Runs the loan offer SMS report now, for example for one member to test the message. It does not change the next scheduled run.';
+                Image = SendTo;
+                RunObject = Report "Smart Cash Loan Offer SMS";
+                ApplicationArea = All;
+            }
             action(SmartCashLoans)
             {
                 Caption = 'Smart Cash Loans';
@@ -282,12 +350,17 @@ page 50837 "Smart Cash Lifecycle Setup"
             Rec.Init();
             Rec.Insert(true);
         end;
+        // Setups created before the loan offer fields existed get their defaults here.
+        if Rec.InitLoanOfferDefaults() then
+            Rec.Modify();
     end;
 
     trigger OnAfterGetRecord()
     begin
         LifecycleJobStatus := DescribeJob(Rec."Lifecycle Job Queue Entry ID");
         ReminderJobStatus := DescribeJob(Rec."Reminder Job Queue Entry ID");
+        LoanOfferJobStatus := DescribeJob(Rec."Loan Offer Job Queue Entry ID");
+        NextLoanOfferDate := Scheduler.NextLoanOfferDate(Rec);
         LifecycleStyle := DateStyle(Rec."Last Lifecycle Run Date");
         ReminderStyle := DateStyle(Rec."Last Reminder Run Date");
     end;
@@ -295,13 +368,16 @@ page 50837 "Smart Cash Lifecycle Setup"
     var
         LifecycleJobStatus: Text;
         ReminderJobStatus: Text;
+        LoanOfferJobStatus: Text;
+        NextLoanOfferDate: Date;
+        Scheduler: Codeunit "Smart Cash Lifecycle Scheduler";
         LifecycleStyle: Text;
         ReminderStyle: Text;
         NotCreatedTxt: Label 'Not created';
         JobDescriptionTxt: Label '%1 - runs as %2 - next run %3', Comment = '%1 = status, %2 = user, %3 = date/time';
-        RunAsConfirmQst: Label 'The job queue entries will run as %1, and that user needs permission to post the lifecycle journal and send SMS. Continue?', Comment = '%1 = user ID';
+        RunAsConfirmQst: Label 'The job queue entries will run as %1, and that user needs permission to post the lifecycle journal, send SMS and work out members'' loan limits. Continue?', Comment = '%1 = user ID';
         JobsCreatedMsg: Label 'The Smart Cash job queue entries are ready and will run as %1.', Comment = '%1 = user ID';
-        RunDoneMsg: Label 'Today''s Smart Cash jobs are done.';
+        RunDoneMsg: Label 'Today''s Smart Cash jobs are done (loan offer SMS only when they were due).';
         RunFailedMsg: Label 'A Smart Cash job failed: %1', Comment = '%1 = error text';
 
     local procedure DescribeJob(EntryId: Guid): Text

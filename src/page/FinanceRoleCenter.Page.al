@@ -1678,6 +1678,13 @@ page 50133 "Finance Role Center"
                     ToolTip = 'Sends an SMS to members whose Smart Cash loan rolls over in 1 to 3 days.';
                     ApplicationArea = All;
                 }
+                action(SmartCashLoanOfferSms)
+                {
+                    RunObject = Report "Smart Cash Loan Offer SMS";
+                    Caption = 'Smart Cash Loan Offer SMS';
+                    ToolTip = 'Sends an SMS with their Smart Cash loan limit to members who qualify and have no Smart Cash loan running.';
+                    ApplicationArea = All;
+                }
             }
             group("Group28")
             {

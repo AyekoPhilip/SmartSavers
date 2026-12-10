@@ -144,6 +144,55 @@ table 50800 "Smart Cash Lifecycle Setup"
             Caption = 'Reminder Job Queue Entry ID';
             Editable = false;
         }
+        // Loan offer SMS (members without a running Smart Cash loan who qualify for one)
+        field(70; "Send Loan Offer SMS"; Boolean)
+        {
+            Caption = 'Send Loan Offer SMS';
+            ToolTip = 'Specifies whether members who have no running Smart Cash loan, but qualify for one, are sent an SMS with their loan limit.';
+            InitValue = true;
+        }
+        field(71; "Loan Offer Interval (Days)"; Integer)
+        {
+            Caption = 'Loan Offer Interval (Days)';
+            ToolTip = 'Specifies how many days apart the loan offer SMS run. A member is not sent another offer within this many days.';
+            InitValue = 5;
+            MinValue = 1;
+        }
+        field(72; "Loan Offer Start Time"; Time)
+        {
+            Caption = 'Loan Offer Start Time';
+            ToolTip = 'Specifies the time of day the loan offer SMS are sent. A catch-up does not send them before this time.';
+        }
+        field(73; "Loan Offer SMS Text"; Text[250])
+        {
+            Caption = 'Loan Offer SMS Text';
+            ToolTip = 'Specifies the SMS sent to qualifying members. %1 is replaced by the member''s Smart Cash loan limit, for example 20,000.';
+        }
+        field(75; "Last Loan Offer Run Date"; Date)
+        {
+            Caption = 'Last Loan Offer Run Date';
+            Editable = false;
+        }
+        field(76; "Last Loan Offer Run At"; DateTime)
+        {
+            Caption = 'Last Loan Offer Run At';
+            Editable = false;
+        }
+        field(77; "Last Loan Offer Run By"; Code[50])
+        {
+            Caption = 'Last Loan Offer Run By';
+            Editable = false;
+        }
+        field(78; "Loan Offer Running Since"; DateTime)
+        {
+            Caption = 'Loan Offer Running Since';
+            Editable = false;
+        }
+        field(79; "Loan Offer Job Queue Entry ID"; Guid)
+        {
+            Caption = 'Loan Offer Job Queue Entry ID';
+            Editable = false;
+        }
     }
 
     keys
@@ -160,6 +209,7 @@ table 50800 "Smart Cash Lifecycle Setup"
             "Lifecycle Start Time" := 003000T;
         if "Reminder Start Time" = 0T then
             "Reminder Start Time" := 080000T;
+        InitLoanOfferDefaults();
     end;
 
     procedure GetSetup()
@@ -169,4 +219,30 @@ table 50800 "Smart Cash Lifecycle Setup"
             Insert(true);
         end;
     end;
+
+    /// <summary>
+    /// Fills in the loan offer defaults on a setup created before the loan offer fields existed.
+    /// Returns true when something was filled in.
+    /// </summary>
+    procedure InitLoanOfferDefaults(): Boolean
+    var
+        Changed: Boolean;
+    begin
+        if "Loan Offer Start Time" = 0T then begin
+            "Loan Offer Start Time" := 100000T;
+            Changed := true;
+        end;
+        if "Loan Offer Interval (Days)" <= 0 then begin
+            "Loan Offer Interval (Days)" := 5;
+            Changed := true;
+        end;
+        if "Loan Offer SMS Text" = '' then begin
+            "Loan Offer SMS Text" := DefaultLoanOfferSmsTxt;
+            Changed := true;
+        end;
+        exit(Changed);
+    end;
+
+    var
+        DefaultLoanOfferSmsTxt: Label 'Dear Customer, your Smartcash loan limit of Ksh. %1 iko ready to support you when unexpected expenses arise. Changamka and borrow today then repay within 30 days.', Comment = '%1 = loan limit';
 }

@@ -1359,6 +1359,8 @@ permissionset 50000 GeneratedPermission
         codeunit "Smart Cash Catch-up Task"=X,
         codeunit "Smart Cash Catch-up Failure"=X,
         codeunit "Smart Cash Entry Deletion"=X,
+        codeunit "Smart Cash Limit Probe"=X,
+        report "Smart Cash Loan Offer SMS"=X,
         page "Loans Procedure"=X,
         page "Loans Recovery Mngt."=X,
         page "Loans Statistics"=X,
