@@ -36,13 +36,15 @@ report 50802 "Loan Default Lifecycle"
                 if "Outstanding Balance" <= 0 then
                     CurrReport.Skip();
 
-                // The arrears clock starts from the loan's last repayment date. For a loan
-                // with no repayment entry, use its disbursement date.
+                // Days in arrears are counted from the disbursement date; repayments do not restart them.
                 ArrearsStartDate := SmartCashMgt.GetArrearsStartDate(Loan);
                 if ArrearsStartDate = 0D then
                     CurrReport.Skip();
 
-                if "Rollover Date" = 0D then
+                // Day 30: rollover fee, unless the loan was already rolled over (two or more Interest Due
+                // entries). A rolled-over loan waits for day 60. A loan past day 30 that was missed
+                // (e.g. the job did not run) is charged on the next run.
+                if ("Rollover Date" = 0D) and SmartCashMgt.RolloverFeeApplies(Loan) then
                     if PostingDate >= SmartCashMgt.GetRolloverDueDate(Loan) then begin
                         // Rollover interest = Rollover Interest % (default 7%) of the outstanding principal,
                         // e.g. 7% x 20,000 = 1,400.
@@ -66,7 +68,9 @@ report 50802 "Loan Default Lifecycle"
                         RolloverCount += 1;
                     end;
 
-                if ("Penalty Applied Date" = 0D) and (PostingDate >= CalcDate('<60D>', ArrearsStartDate)) then begin
+                // Day 60 after disbursement, for every loan with a balance (whatever its disbursement date):
+                // penalty on the whole balance, then recovery from deposits below.
+                if ("Penalty Applied Date" = 0D) and (PostingDate >= SmartCashMgt.GetPenaltyDueDate(Loan)) then begin
                     Product.Get("Product Type");
                     Product.TestField("Penalty Paid Account");
                     // Penalty on the whole balance, including a rollover charged in this same run

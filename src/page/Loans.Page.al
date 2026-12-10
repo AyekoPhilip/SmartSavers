@@ -296,13 +296,14 @@ page 51038 "Loans"
                 field(ArrearsStartDate; ArrearsStartDate)
                 {
                     Caption = 'Arrears Start Date';
-                    ToolTip = 'Specifies the date the arrears clock started: the last repayment date, or the disbursement date when nothing has been repaid. After a lifecycle reset it is never earlier than the Count Restarted On date.';
+                    ToolTip = 'Specifies the date the arrears clock started: the disbursement date. Repayments do not restart it.';
                     ApplicationArea = All;
                 }
                 field("Lifecycle Restart Date"; Rec."Lifecycle Restart Date")
                 {
                     Caption = 'Count Restarted On';
-                    ToolTip = 'Specifies the date from which the days are counted again after the Smart Cash lifecycle was reset.';
+                    ToolTip = 'No longer used: days are counted from the disbursement date.';
+                    Visible = false;
                     ApplicationArea = All;
                 }
                 field(DaysInArrears; DaysInArrears)

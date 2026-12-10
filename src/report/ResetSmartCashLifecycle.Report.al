@@ -11,8 +11,8 @@ report 50807 "Reset Smart Cash Lifecycle"
     //   all of them or those posted from a date. Same safeguards as Delete Smart Cash Lifecycle Entries, and a copy
     //   of every deleted entry is kept in Smart Cash Deleted Entries.
     // - Clears the loans' Rollover Date, Penalty Applied Date, Default Date and Facility Blacklist Until.
-    // - Restarts the arrears count: every loan in the filter gets the Restart Count From date as its
-    //   Lifecycle Restart Date, so its 30 and 60 days are counted from that date (or a later repayment).
+    // - The arrears count is not restarted: days are always counted from the disbursement date. The old
+    //   Restart Count From option is hidden and no longer sets the Lifecycle Restart Date.
     // - Optionally deletes unposted lines in the SMARTCASH journal batch and clears the setup's last run date,
     //   so the daily catch-up runs the lifecycle again.
     // Administrators only. Everything is checked first and confirmed; if anything fails nothing is changed.
@@ -64,6 +64,7 @@ report 50807 "Reset Smart Cash Lifecycle"
                 end;
 
                 // Restart the arrears count: the 30 and 60 days are counted from this date.
+                // (Hidden option, always blank: days are counted from the disbursement date.)
                 if (RestartDate <> 0D) and ("Lifecycle Restart Date" <> RestartDate) then begin
                     "Lifecycle Restart Date" := RestartDate;
                     LoanTouched := true;
@@ -97,6 +98,7 @@ report 50807 "Reset Smart Cash Lifecycle"
                     {
                         ApplicationArea = All;
                         Caption = 'Restart Count From';
+                        Visible = false;
                         ToolTip = 'Specifies the date from which the days are counted again for every loan in the filter. Days Since Arrears Start goes back to zero on this date, the rollover falls due 30 days later and the penalty 60 days later. A repayment after this date still restarts the count. Leave it blank to leave the count as it is.';
                     }
                     field(ClearJournalField; ClearJournal)
@@ -118,7 +120,7 @@ report 50807 "Reset Smart Cash Lifecycle"
 
     trigger OnInitReport()
     begin
-        RestartDate := Today();
+        RestartDate := 0D;
         ClearJournal := true;
         ClearLastRun := true;
     end;

@@ -1,6 +1,12 @@
 codeunit 50805 "Smart Cash Lifecycle Mgt."
 {
     // Shared rules for the Smart Cash default lifecycle (rollover, penalty, recovery, blacklist, reminders).
+    //
+    // Days in arrears are counted from the disbursement date, for every loan; repayments do not restart
+    // the count. Day 30: 7% rollover fee, unless the loan was already rolled over: it has two or more
+    // Interest Due entries (the first is the loan's own interest, the second a rollover fee), however and
+    // whenever it was charged. Day 60: 20% penalty on the balance and recovery from the member's
+    // deposits, for every loan with a balance.
 
     var
         SmartCashProductTok: Label 'SMARTCASH', Locked = true;
@@ -74,21 +80,47 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
     end;
 
     /// <summary>
-    /// The arrears clock starts from the last repayment date, or the disbursement date when nothing has been repaid.
-    /// When the lifecycle was reset with a restart date, the clock never starts before that date.
+    /// The arrears clock starts on the disbursement date, for every loan. Repayments do not restart it,
+    /// and neither does the Lifecycle Restart Date of an earlier reset.
     /// </summary>
     procedure GetArrearsStartDate(Loan: Record Loans): Date
-    var
-        StartDate: Date;
-        LastPaymentDate: Date;
     begin
-        StartDate := Loan."Disbursement Date";
-        LastPaymentDate := GetLastPaymentDate(Loan);
-        if LastPaymentDate > StartDate then
-            StartDate := LastPaymentDate;
-        if Loan."Lifecycle Restart Date" > StartDate then
-            StartDate := Loan."Lifecycle Restart Date";
-        exit(StartDate);
+        exit(Loan."Disbursement Date");
+    end;
+
+    /// <summary>
+    /// Number of Interest Due entries on the loan that are not reversed. One is the loan's own interest;
+    /// a second one is a rollover fee.
+    /// </summary>
+    procedure CountInterestDueEntries(Loan: Record Loans): Integer
+    var
+        CustLedgerEntry: Record "Cust. Ledger Entry";
+    begin
+        CustLedgerEntry.SetRange("Loan No.", Loan."No.");
+        if Loan."Loan Account" <> '' then
+            CustLedgerEntry.SetRange("Customer No.", Loan."Loan Account");
+        CustLedgerEntry.SetRange("Transaction Type", CustLedgerEntry."Transaction Type"::"Interest Due");
+        CustLedgerEntry.SetRange(Reversed, false);
+        exit(CustLedgerEntry.Count());
+    end;
+
+    /// <summary>
+    /// True when the loan has already been rolled over: the lifecycle set its Rollover Date, or it has two
+    /// or more Interest Due entries (rolled over before, or outside, the lifecycle).
+    /// </summary>
+    procedure IsRolledOver(Loan: Record Loans): Boolean
+    begin
+        if Loan."Rollover Date" <> 0D then
+            exit(true);
+        exit(CountInterestDueEntries(Loan) >= 2);
+    end;
+
+    /// <summary>
+    /// True when the rollover fee is still to be charged at day 30 (the loan has not been rolled over).
+    /// </summary>
+    procedure RolloverFeeApplies(Loan: Record Loans): Boolean
+    begin
+        exit(not IsRolledOver(Loan));
     end;
 
     /// <summary>
@@ -145,12 +177,15 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
     end;
 
     /// <summary>
-    /// Date on which the loan rolls over (30 days after the arrears start). Returns 0D when it cannot be determined.
+    /// Date on which the loan rolls over (30 days after disbursement). Returns 0D when it cannot be determined,
+    /// or when the loan has already been rolled over (no rollover fee to come).
     /// </summary>
     procedure GetRolloverDueDate(Loan: Record Loans): Date
     var
         StartDate: Date;
     begin
+        if not RolloverFeeApplies(Loan) then
+            exit(0D);
         StartDate := GetArrearsStartDate(Loan);
         if StartDate = 0D then
             exit(0D);
@@ -195,7 +230,7 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
     end;
 
     /// <summary>
-    /// Date on which the default penalty is applied (60 days after the arrears start). Returns 0D when it cannot be determined.
+    /// Date on which the default penalty is applied (60 days after disbursement). Returns 0D when it cannot be determined.
     /// </summary>
     procedure GetPenaltyDueDate(Loan: Record Loans): Date
     var
@@ -288,9 +323,9 @@ codeunit 50805 "Smart Cash Lifecycle Mgt."
                 SetStage(StageRecoveryDueTxt, 'Unfavorable', StageTxt, StyleTxt);
             Loan."Default Date" <> 0D:
                 SetStage(StageDefaultedTxt, 'Unfavorable', StageTxt, StyleTxt);
-            (Loan."Rollover Date" <> 0D) and (PenaltyDue <> 0D) and (AsAtDate >= PenaltyDue):
+            IsRolledOver(Loan) and (PenaltyDue <> 0D) and (AsAtDate >= PenaltyDue):
                 SetStage(StagePenaltyDueTxt, 'Attention', StageTxt, StyleTxt);
-            Loan."Rollover Date" <> 0D:
+            IsRolledOver(Loan):
                 SetStage(StageRolledOverTxt, 'Ambiguous', StageTxt, StyleTxt);
             (RolloverDue <> 0D) and (AsAtDate >= RolloverDue):
                 SetStage(StageRolloverDueTxt, 'Ambiguous', StageTxt, StyleTxt);

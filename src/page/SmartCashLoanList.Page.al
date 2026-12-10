@@ -58,14 +58,15 @@ page 51022 "Smart Cash Loan List"
                 field(DaysInArrears; DaysInArrears)
                 {
                     Caption = 'Days Since Arrears Start';
-                    ToolTip = 'Specifies the number of days from the last repayment (or disbursement) date to today. After a lifecycle reset the days are counted from the Count Restarted On date.';
+                    ToolTip = 'Specifies the number of days from the disbursement date to today. The rollover fee is charged at 30 days unless the loan already has two Interest Due entries, and the penalty and deposit recovery at 60 days.';
                     BlankZero = true;
                     ApplicationArea = All;
                 }
                 field("Lifecycle Restart Date"; Rec."Lifecycle Restart Date")
                 {
                     Caption = 'Count Restarted On';
-                    ToolTip = 'Specifies the date from which the days are counted again after the Smart Cash lifecycle was reset.';
+                    ToolTip = 'No longer used: days are counted from the disbursement date.';
+                    Visible = false;
                     ApplicationArea = All;
                 }
                 field(RolloverDueDate; RolloverDueDate)
