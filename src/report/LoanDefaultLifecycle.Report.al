@@ -314,9 +314,16 @@ report 50802 "Loan Default Lifecycle"
     var
         DepositLine: Record "Gen. Journal Line";
     begin
-        AddJournalLine(Enum::"Gen. Journal Account Type"::Customer, DepositAccountNo, Amount,
-            Enum::"Gen. Journal Account Type"::"G/L Account", '',
-            Enum::LoanTransactionType::Repayment, Description);
+        // Not through AddJournalLine: PostJournal validates the loan no. it is given, which fails on a
+        // deposit account. Pass a blank loan no. here and assign it below.
+        LineNo += 10000;
+        JournalPost.PostJournal(JournalTemplate, JournalBatch, LineNo,
+            Enum::"Gen. Journal Account Type"::Customer, Format(PostingDate, 0, '<Year4><Month,2><Day,2>'), Description,
+            Amount, DepositAccountNo, PostingDate, Enum::"Gen. Journal Account Type"::"G/L Account", '',
+            Loan."Account No.", Loan."Global Dimension 1 Code", Loan."Global Dimension 2 Code",
+            Enum::LoanTransactionType::Repayment, '', Loan."Group Code", '',
+            Enum::"Gen. Journal Document Type"::" ", Loan."Currency Code",
+            Enum::"Gen. Journal Document Type"::" ");
         if DepositLine.Get(JournalTemplate, JournalBatch, LineNo) then begin
             DepositLine."Loan No." := Loan."No.";
             DepositLine.Modify();
