@@ -4,16 +4,18 @@ using System.Utilities;
 using System.IO;
 
 /// <summary>
-/// Excel schedule of the loans issued in a period (normally one month), in the layout the
-/// insurance company asks for: member, ID, date of birth, original amount and term, issue date,
-/// outstanding balance and remaining months at the end date, and the member's deposits.
+/// Schedule of the loans issued in a period (normally one month), in the layout the insurance
+/// company asks for: member, ID, date of birth, original amount and term, issue date, outstanding
+/// balance and remaining months at the end date, and the member's deposits (DEPCON savings).
+/// Prints with the RDLC layout and can also download the same schedule as an Excel workbook.
 /// </summary>
 report 90033 "Monthly Loan Insurance Report"
 {
     ApplicationArea = All;
     Caption = 'Monthly Loan Insurance Report';
     UsageCategory = ReportsAndAnalysis;
-    ProcessingOnly = true;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/report_layout/MonthlyLoanInsurance.rdl';
 
     dataset
     {
@@ -21,6 +23,21 @@ report 90033 "Monthly Loan Insurance Report"
         {
             DataItemTableView = sorting("No.") where("Approval Status" = const(Posted));
             RequestFilterFields = "Product Type", "Account No.";
+            column(SchemeName; CompanyProperty.DisplayName()) { }
+            column(StartDateText; Format(StartDate, 0, '<Day,2>/<Month,2>/<Year4>')) { }
+            column(EndDateText; Format(EndDate, 0, '<Day,2>/<Month,2>/<Year4>')) { }
+            column(LineNo; LineNo) { }
+            column(LoanNo; "No.") { }
+            column(MemberNo; "Account No.") { }
+            column(MemberName; MemberName) { }
+            column(IdNo; IdNo) { }
+            column(DateOfBirth; DateText(DateOfBirth)) { }
+            column(OriginalAmount; "Approved Amount") { }
+            column(OriginalTerm; Installments) { }
+            column(IssuedDate; DateText("Disbursement Date")) { }
+            column(OutstandingBalance; OutstandingBalance) { }
+            column(RemainingMonths; RemainingMonths) { }
+            column(Deposits; Deposits) { }
 
             trigger OnPreDataItem()
             begin
@@ -29,7 +46,9 @@ report 90033 "Monthly Loan Insurance Report"
 
             trigger OnAfterGetRecord()
             begin
-                AddLoanLine(Loans);
+                CalculateLine(Loans);
+                if ExportToExcel then
+                    AddExcelLine(Loans);
             end;
         }
     }
@@ -57,6 +76,12 @@ report 90033 "Monthly Loan Insurance Report"
                         Caption = 'Disbursement End Date';
                         ToolTip = 'Specifies the last disbursement date to include. Outstanding balances, remaining months and deposits are shown as at this date.';
                     }
+                    field(ExportToExcelField; ExportToExcel)
+                    {
+                        ApplicationArea = All;
+                        Caption = 'Export to Excel';
+                        ToolTip = 'Specifies that the schedule is also downloaded as an Excel workbook in the insurance company''s layout.';
+                    }
                 }
             }
         }
@@ -67,6 +92,7 @@ report 90033 "Monthly Loan Insurance Report"
             if StartDate = 0D then begin
                 StartDate := CalcDate('<-CM-1M>', WorkDate());
                 EndDate := CalcDate('<CM>', StartDate);
+                ExportToExcel := true;
             end;
         end;
     }
@@ -78,16 +104,23 @@ report 90033 "Monthly Loan Insurance Report"
         if EndDate < StartDate then
             Error(EndBeforeStartErr, EndDate, StartDate);
 
-        TempExcelBuffer.Reset();
-        TempExcelBuffer.DeleteAll();
         LineNo := 0;
-        AddHeader();
+        if ExportToExcel then begin
+            TempExcelBuffer.Reset();
+            TempExcelBuffer.DeleteAll();
+            AddExcelHeader();
+        end;
     end;
 
     trigger OnPostReport()
     begin
-        if LineNo = 0 then
-            Error(NoLoansErr, StartDate, EndDate);
+        if not ExportToExcel then
+            exit;
+        if LineNo = 0 then begin
+            if GuiAllowed() then
+                Message(NoLoansMsg, StartDate, EndDate);
+            exit;
+        end;
 
         TempExcelBuffer.CreateNewBook(SheetNameLbl);
         TempExcelBuffer.WriteSheet(SheetNameLbl, CompanyName(), UserId());
@@ -96,7 +129,30 @@ report 90033 "Monthly Loan Insurance Report"
         TempExcelBuffer.OpenExcel();
     end;
 
-    local procedure AddHeader()
+    local procedure CalculateLine(var Loan: Record Loans)
+    var
+        Member: Record Member;
+    begin
+        IdNo := Loan."ID No.";
+        MemberName := Loan."Account Name";
+        DateOfBirth := 0D;
+        if Member.Get(Loan."Account No.") then begin
+            DateOfBirth := Member."Date of Birth";
+            if IdNo = '' then
+                IdNo := Member."ID No.";
+            if MemberName = '' then
+                MemberName := Member.Name;
+        end;
+
+        Loan.SetRange("Date Filter", 0D, EndDate);
+        Loan.CalcFields("Outstanding Balance");
+        OutstandingBalance := Loan."Outstanding Balance";
+        RemainingMonths := RemainingInstallments(Loan);
+        Deposits := MemberDeposits(Loan."Account No.");
+        LineNo += 1;
+    end;
+
+    local procedure AddExcelHeader()
     begin
         AddHeaderRow('Scheme Name', CompanyProperty.DisplayName());
         AddHeaderRow('disbursement :Start date', Format(StartDate, 0, '<Month>/<Day>/<Year>'));
@@ -128,27 +184,8 @@ report 90033 "Monthly Loan Insurance Report"
         AddText(Value, true);
     end;
 
-    local procedure AddLoanLine(var Loan: Record Loans)
-    var
-        Member: Record Member;
-        IdNo: Text;
-        MemberName: Text;
-        DateOfBirth: Date;
+    local procedure AddExcelLine(Loan: Record Loans)
     begin
-        IdNo := Loan."ID No.";
-        MemberName := Loan."Account Name";
-        if Member.Get(Loan."Account No.") then begin
-            DateOfBirth := Member."Date of Birth";
-            if IdNo = '' then
-                IdNo := Member."ID No.";
-            if MemberName = '' then
-                MemberName := Member.Name;
-        end;
-
-        Loan.SetRange("Date Filter", 0D, EndDate);
-        Loan.CalcFields("Outstanding Balance");
-
-        LineNo += 1;
         TempExcelBuffer.NewRow();
         AddText('', false);
         AddNumber(LineNo, '0');
@@ -160,9 +197,9 @@ report 90033 "Monthly Loan Insurance Report"
         AddNumber(Loan."Approved Amount", '#,##0.00');
         AddNumber(Loan.Installments, '0');
         AddDate(Loan."Disbursement Date");
-        AddNumber(Loan."Outstanding Balance", '#,##0.00');
-        AddNumber(RemainingInstallments(Loan), '0');
-        AddNumber(MemberDeposits(Loan."Account No."), '#,##0.00');
+        AddNumber(OutstandingBalance, '#,##0.00');
+        AddNumber(RemainingMonths, '0');
+        AddNumber(Deposits, '#,##0.00');
     end;
 
     // Instalments in the repayment schedule that fall due after the end date.
@@ -178,14 +215,14 @@ report 90033 "Monthly Loan Insurance Report"
         exit(RepaymentSchedule.Count());
     end;
 
-    // Balance of the member's Shares Deposit accounts as at the end date.
+    // Balance of the member's deposit contribution savings accounts (product DEPCON) as at the end date.
     local procedure MemberDeposits(MemberNo: Code[20]): Decimal
     var
         AccountBanking: Record "Account Banking";
         Total: Decimal;
     begin
         AccountBanking.SetRange("Member No.", MemberNo);
-        AccountBanking.SetRange("Account Category", AccountBanking."Account Category"::"Shares Deposit");
+        AccountBanking.SetRange("Product Type", DepositProductTok);
         AccountBanking.SetRange("Date Filter", 0D, EndDate);
         if AccountBanking.FindSet() then
             repeat
@@ -193,6 +230,13 @@ report 90033 "Monthly Loan Insurance Report"
                 Total += AccountBanking."Balance (LCY)";
             until AccountBanking.Next() = 0;
         exit(Total);
+    end;
+
+    local procedure DateText(Value: Date): Text
+    begin
+        if Value = 0D then
+            exit('');
+        exit(Format(Value, 0, '<Day,2>/<Month,2>/<Year4>'));
     end;
 
     local procedure AddText(Value: Text; Bold: Boolean)
@@ -218,10 +262,18 @@ report 90033 "Monthly Loan Insurance Report"
         TempExcelBuffer: Record "Excel Buffer" temporary;
         StartDate: Date;
         EndDate: Date;
+        ExportToExcel: Boolean;
         LineNo: Integer;
+        MemberName: Text;
+        IdNo: Text;
+        DateOfBirth: Date;
+        OutstandingBalance: Decimal;
+        RemainingMonths: Integer;
+        Deposits: Decimal;
+        DepositProductTok: Label 'DEPCON', Locked = true;
         DatesMissingErr: Label 'Enter the disbursement start and end dates.';
         EndBeforeStartErr: Label 'The end date %1 is before the start date %2.', Comment = '%1 = end date, %2 = start date';
-        NoLoansErr: Label 'No posted loans were disbursed between %1 and %2.', Comment = '%1 = start date, %2 = end date';
+        NoLoansMsg: Label 'No posted loans were disbursed between %1 and %2, so no Excel file was created.', Comment = '%1 = start date, %2 = end date';
         SheetNameLbl: Label 'Loan Insurance';
         FileNameLbl: Label 'Loan Insurance %1', Comment = '%1 = year-month of the start date';
 }
